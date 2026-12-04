@@ -37,6 +37,10 @@ For Node.js, see the [TypeScript package](https://github.com/monozukuri-ai/ezjww
 npm install ezjww
 ```
 
+For browsers, use the [web-target WASM example](packages/ezjww/examples/browser/README.md).
+The npm entry point loads its bundled WASM through Node's filesystem APIs.
+A browser bundle or Web Worker needs the separate web-target glue.
+
 To build the Python package from source, install a Rust toolchain, then run:
 
 ```bash
@@ -293,6 +297,8 @@ is unknown and returned as `None` in Python or `null` in TypeScript.
 ## 日本語
 
 `ezjww` は、Jw_cad の図面（JWW・JWC・JWS）を Python と TypeScript から読み、JWW を書き出し、DXF に変換するライブラリです。中身は Rust で、Jw_cad 本体は要りません。
+
+ブラウザやWeb Workerに組み込む場合は、[Web向けWASMのサンプル](packages/ezjww/examples/browser/README.md)を参照してください。npmパッケージのエントリーポイントは、Node.jsのファイルシステムAPIでWASMを読み込みます。
 
 - 読む: JWW、JWS（図形ファイル）、JWC（DOS 版の形式の一部）
 - 書く: JWW（バージョン 7.00）。線、円、円弧、楕円、点、文字、寸法、ソリッド、ブロック、画像
