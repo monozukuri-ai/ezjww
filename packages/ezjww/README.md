@@ -17,6 +17,20 @@ Node.js 18 or later:
 npm install ezjww
 ```
 
+## Browser and Web Worker integration
+
+The npm entry point uses a Node.js WASM build and reads the bundled binary with
+the filesystem API. A browser bundler may report `Could not resolve "fs"`
+when you import `ezjww` into client code.
+
+Use the [browser example](examples/browser/README.md) in this repository for
+the web target. From `packages/ezjww`, install the development dependencies
+and run `pnpm run example:browser:wasm` to generate the browser-compatible
+JavaScript glue and `.wasm` pair under `examples/browser/src/wasm`. Keep the
+pair together, import the generated module in the browser or worker, and await
+its default initializer before calling a reader or writer. The example's
+[`main.ts`](examples/browser/src/main.ts) shows that sequence.
+
 ## Read and convert a drawing
 
 ```typescript
