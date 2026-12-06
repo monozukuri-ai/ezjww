@@ -2,6 +2,24 @@
 
 ## Unreleased
 
+- JWC reading accepts further forms found in real DOS-era files. Each was
+  compared with the drawing Jw_cad itself reads from such a file (entities,
+  positions, text contents, layers, paper and scales): a string-pool segment of
+  five hexadecimal digits (`1abcd:0000`; the 32-bit text references carry its
+  low 16 bits, and the pool length is the difference of the two addresses at
+  full width); `f` as the second signature letter (byte 24) with the u16-scale
+  header, which keeps the header and record layout; NUL bytes after the last
+  string of the pool; an empty text with a zero-length baseline, kept in the
+  source document and not converted (Jw_cad drops it); strings of up to 4,096
+  bytes (`JWC_MAX_TEXT_BYTES`, was 256), with CR LF between the lines of a
+  block. A text of preset 0, the free size, is read as well: it stores no size
+  of its own, so the conversion takes its width from the baseline (twice the
+  length per byte) and its height from the proportions of slot 0 of the preset
+  table, where Jw_cad gives every such text one size of its own. All of these are
+  reported as `JWC_ATTRIBUTE_UNVERIFIED` (`header.pool_address`, `signature`,
+  `string_pool.padding`, `text.empty`, `text.free_size`). A segment of six or
+  more digits, the letter `f` with the f32-scale header, an empty text with a
+  baseline and a zero-length baseline with a text are still rejected. (0.7.14.)
 - JWW reading: retain block definition lists above 10,000 entries, including
   escaped DWORD counts, instead of silently returning no definitions (#17).
   Memory grows with definitions actually read rather than the announced count.

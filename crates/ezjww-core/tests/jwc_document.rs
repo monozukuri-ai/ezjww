@@ -457,7 +457,6 @@ fn unverified_attributes_are_retained_and_reported_not_dropped() {
         ("q001", 2437, 10),
         ("q001", 2438, 0),
         ("q001", 2438, 10),
-        ("q030", 2441, 0),
         ("q030", 2441, 11),
         ("q030", 1715, 10),
     ] {

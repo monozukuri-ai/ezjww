@@ -4,10 +4,11 @@ use std::path::{Path, PathBuf};
 
 use ezjww_core::jwc::{
     JwcHeader, JwcHeaderProfile, JwcLayerState, JwcPaper, JWC_FIXED_HEADER_SIZE, JWC_MAX_FILE_SIZE,
+    JWC_MAX_TEXT_BYTES,
 };
 use ezjww_core::{
-    detect_format, is_jwc_signature, parse_jwc_header, read_jwc_header_from_file, CadError,
-    CadFormat, JwcError, JwwError,
+    detect_format, is_jwc_signature, parse_jwc_document, parse_jwc_header,
+    read_jwc_header_from_file, CadError, CadFormat, JwcError, JwwError,
 };
 
 fn root() -> PathBuf {
@@ -347,9 +348,19 @@ fn excessive_counts_and_strings_fail_before_count_based_allocations() {
         matches!(parse_jwc_header(&data), Err(JwcError::LimitExceeded { offset: o, .. }) if o == offset)
     );
     let mut data = fixture("q038");
-    // Extend the known 256-byte ASCII string by one byte, and update its pool size.
-    data.insert(2421 + 24 + 256, b'X');
-    set_csv(&mut data, 600, 1, "4000:0102");
+    // Extend the known 256-byte ASCII string to one byte past the limit, and
+    // update its pool size.
+    let end = 2421 + 24 + 256;
+    data.splice(
+        end..end,
+        std::iter::repeat_n(b'X', JWC_MAX_TEXT_BYTES + 1 - 256),
+    );
+    set_csv(
+        &mut data,
+        600,
+        1,
+        &format!("4000:{:04X}", JWC_MAX_TEXT_BYTES + 2),
+    );
     assert!(matches!(
         parse_jwc_header(&data),
         Err(JwcError::LimitExceeded { offset: 2445, .. })
@@ -581,6 +592,51 @@ fn u16_scale_signature_variant_shifts_every_later_offset_by_32_bytes() {
     assert!(matches!(
         parse_jwc_header(&unknown),
         Err(JwcError::UnsupportedLayout { offset: 22, .. })
+    ));
+}
+
+#[test]
+fn second_signature_letter_f_keeps_the_u16_scale_layout() {
+    // Byte 24 is `m` in the reference corpus. Some files of the u16-scale
+    // profile carry `f` there, with the same header and records.
+    for id in ["q070", "q050", "r024"] {
+        let reference = parse_jwc_document(&to_u16_scale_variant(&fixture(id))).unwrap();
+        let mut data = to_u16_scale_variant(&fixture(id));
+        data[24] = b'f';
+        let doc = parse_jwc_document(&data).unwrap_or_else(|error| panic!("{id}: {error}"));
+        assert_eq!(doc.header.profile_id, JwcHeaderProfile::Fixed2389U16ScaleV1);
+        assert_eq!(doc.header.layout, reference.header.layout);
+        assert_eq!(doc.header.counts, reference.header.counts);
+        assert_eq!(doc.entities.len(), reference.entities.len());
+        let reported: Vec<_> = doc
+            .diagnostics
+            .iter()
+            .filter(|d| d.code == "JWC_ATTRIBUTE_UNVERIFIED")
+            .map(|d| {
+                let details = d.unverified_details().unwrap();
+                (details.field.clone(), details.byte_offset, details.count)
+            })
+            .collect();
+        assert_eq!(reported, [("signature".to_string(), 24, 1)], "{id}");
+    }
+    // `f` has not been seen with the f32-scale header, nor any other letter.
+    let mut with_f32_scales = fixture("q000");
+    with_f32_scales[24] = b'f';
+    assert!(matches!(
+        parse_jwc_header(&with_f32_scales),
+        Err(JwcError::UnsupportedLayout { offset: 24, .. })
+    ));
+    let mut other = to_u16_scale_variant(&fixture("q000"));
+    other[24] = b'x';
+    assert!(matches!(
+        parse_jwc_header(&other),
+        Err(JwcError::UnsupportedLayout { offset: 24, .. })
+    ));
+    let mut elsewhere = fixture("q000");
+    elsewhere[26] = b'x';
+    assert!(matches!(
+        parse_jwc_header(&elsewhere),
+        Err(JwcError::UnsupportedLayout { offset: 26, .. })
     ));
 }
 

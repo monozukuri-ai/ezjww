@@ -10,7 +10,7 @@ use super::unverified::UnverifiedCollector;
 use super::{
     JwcError, FIXED_SIGNATURE, JWC_FAMILY_SIGNATURE, JWC_FIXED_HEADER_SIZE,
     JWC_FIXED_HEADER_SIZE_U16_SCALES, JWC_MAX_ENTITIES, JWC_MAX_FILE_SIZE, JWC_MAX_TEXT_POOL_BYTES,
-    JWC_SIGNATURE_VARIANT_OFFSET,
+    JWC_SIGNATURE_SECOND_VARIANT_OFFSET, JWC_SIGNATURE_VARIANT_OFFSET,
 };
 use crate::diagnostics::{
     Diagnostic, JWC_ATTRIBUTE_UNVERIFIED, JWC_GROUP_SCALE_DEFAULTED,
@@ -67,6 +67,9 @@ impl JwcHeaderProfile {
 
 const SCALES_OFFSET: usize = 1797;
 const TEXT_PRESETS_OFFSET: usize = 1709;
+/// Hexadecimal digits accepted for the segment of a pool address. A real-mode
+/// segment has four; five have been observed in real files.
+const POOL_SEGMENT_DIGITS: usize = 5;
 
 /// csv0 fields whose values were constant in the reference corpus. Differences
 /// are reported as `JWC_HEADER_SETTINGS_UNVERIFIED`; they no longer reject a file.
@@ -348,21 +351,28 @@ fn csv<'a>(
 /// `SSSS:OOOO` — a DOS far pointer (segment:offset, hexadecimal). The reference
 /// corpus always used segment `4000` with four digits per part; real files use
 /// other segments and some writers drop the leading zeros (`0:0`, `0:10ea`).
-/// Text references carry the same form, so only the difference matters.
+/// Some print a segment wider than 16 bits with five digits (`1abcd:0000`);
+/// the 32-bit text references of those files carry its low 16 bits.
+///
+/// The value is `segment << 16 | offset` at full width, so that the pool length
+/// is the difference of two addresses; its low 32 bits are the form text
+/// references repeat, and only the difference between the two matters.
 fn far_pointer(
     field: &CsvField<'_>,
     name: &str,
     unverified: &mut UnverifiedCollector,
-) -> Result<u32, JwcError> {
-    let parse = |part: &str| -> Option<u32> {
-        ((1..=4).contains(&part.len()) && part.bytes().all(|b| b.is_ascii_hexdigit()))
-            .then(|| u32::from_str_radix(part, 16).ok())
+) -> Result<u64, JwcError> {
+    let parse = |part: &str, digits: usize| -> Option<u64> {
+        ((1..=digits).contains(&part.len()) && part.bytes().all(|b| b.is_ascii_hexdigit()))
+            .then(|| u64::from_str_radix(part, 16).ok())
             .flatten()
     };
     let value = field
         .text
         .split_once(':')
-        .and_then(|(segment, offset)| Some((parse(segment)? << 16) | parse(offset)?))
+        .and_then(|(segment, offset)| {
+            Some((parse(segment, POOL_SEGMENT_DIGITS)? << 16) | parse(offset, 4)?)
+        })
         .ok_or_else(|| JwcError::unsupported(field.offset, name, "unverified pool address form"))?;
     if field.text.len() != 9 {
         unverified.note(
@@ -436,32 +446,49 @@ fn layer_state(
     })
 }
 
-fn signature_profile(reader: &Reader<'_>) -> Result<JwcHeaderProfile, JwcError> {
+/// Bytes 22 and 24 of the signature are letters that vary between writers; every
+/// other byte is fixed. Byte 22 selects the header profile. Byte 24 is `m` in the
+/// reference corpus; `f` has been observed with the u16-scale header and changes
+/// neither the header nor the record layout.
+fn signature_profile(
+    reader: &Reader<'_>,
+    unverified: &mut UnverifiedCollector,
+) -> Result<JwcHeaderProfile, JwcError> {
     let signature = reader.bytes(0, FIXED_SIGNATURE.len(), "signature")?;
-    let profile = match signature[JWC_SIGNATURE_VARIANT_OFFSET] {
-        b'f' => JwcHeaderProfile::Fixed2421Csv32V1,
-        b'.' => JwcHeaderProfile::Fixed2389U16ScaleV1,
-        _ => {
-            return Err(JwcError::unsupported(
-                JWC_SIGNATURE_VARIANT_OFFSET,
-                "signature",
-                "unverified JWC signature variant",
-            ))
-        }
+    let variant = |offset: usize| {
+        JwcError::unsupported(offset, "signature", "unverified JWC signature variant")
     };
-    if let Some(offset) = signature
-        .iter()
-        .zip(FIXED_SIGNATURE)
-        .enumerate()
-        .position(|(index, (a, b))| index != JWC_SIGNATURE_VARIANT_OFFSET && a != b)
+    if let Some(offset) =
+        signature
+            .iter()
+            .zip(FIXED_SIGNATURE)
+            .enumerate()
+            .position(|(index, (a, b))| {
+                index != JWC_SIGNATURE_VARIANT_OFFSET
+                    && index != JWC_SIGNATURE_SECOND_VARIANT_OFFSET
+                    && a != b
+            })
     {
-        return Err(JwcError::unsupported(
-            offset,
-            "signature",
-            "unverified JWC signature variant",
-        ));
+        return Err(variant(offset));
     }
-    Ok(profile)
+    match (
+        signature[JWC_SIGNATURE_VARIANT_OFFSET],
+        signature[JWC_SIGNATURE_SECOND_VARIANT_OFFSET],
+    ) {
+        (b'f', b'm') => Ok(JwcHeaderProfile::Fixed2421Csv32V1),
+        (b'.', b'm') => Ok(JwcHeaderProfile::Fixed2389U16ScaleV1),
+        (b'.', b'f') => {
+            unverified.note(
+                JWC_ATTRIBUTE_UNVERIFIED,
+                "signature",
+                JWC_SIGNATURE_SECOND_VARIANT_OFFSET,
+                "byte 24 = f",
+            );
+            Ok(JwcHeaderProfile::Fixed2389U16ScaleV1)
+        }
+        (b'f' | b'.', _) => Err(variant(JWC_SIGNATURE_SECOND_VARIANT_OFFSET)),
+        _ => Err(variant(JWC_SIGNATURE_VARIANT_OFFSET)),
+    }
 }
 
 /// Read a complete file because names follow the entity arrays and string pool.
@@ -481,13 +508,13 @@ pub fn parse_jwc_header(data: &[u8]) -> Result<JwcHeader, JwcError> {
         return Err(JwcError::InvalidSignature { offset });
     }
     let reader = Reader::new(data);
-    let profile = signature_profile(&reader)?;
+    let mut unverified = UnverifiedCollector::new();
+    let profile = signature_profile(&reader, &mut unverified)?;
     if data.len() > JWC_MAX_FILE_SIZE {
         return Err(JwcError::limit(0, "file", "file exceeds 64 MiB"));
     }
     let fixed_header_size = profile.fixed_header_size();
     let fixed = reader.bytes(0, fixed_header_size, "header")?;
-    let mut unverified = UnverifiedCollector::new();
     // The reference writer ends the memo and each CSV block with an LF at a
     // fixed position; some DOS files pad with spaces instead. The LF carries no
     // data, so its absence is reported, not rejected.
@@ -533,14 +560,17 @@ pub fn parse_jwc_header(data: &[u8]) -> Result<JwcHeader, JwcError> {
             "header.string_pool_end",
             "pool end precedes pool start",
         )
-    })? as usize;
-    if pool_length > JWC_MAX_TEXT_POOL_BYTES {
+    })?;
+    // Text references are 32 bits wide, so they repeat the low half of the address.
+    let pool_start = pool_start as u32;
+    if pool_length > JWC_MAX_TEXT_POOL_BYTES as u64 {
         return Err(JwcError::limit(
             storage[1].offset,
             "header.string_pool_end",
             "text pool exceeds 16 MiB",
         ));
     }
+    let pool_length = pool_length as usize;
     let mut counts = [0; 5];
     let mut total = 0_u64;
     for (index, count) in counts.iter_mut().enumerate() {
@@ -585,7 +615,14 @@ pub fn parse_jwc_header(data: &[u8]) -> Result<JwcHeader, JwcError> {
     }
     let write_layer_group = (write >> 4) as u8;
     let write_layer = (write & 15) as u8;
-    let layout = validate_layout(data, counts, pool_start, pool_length, fixed_header_size)?;
+    let layout = validate_layout(
+        data,
+        counts,
+        pool_start,
+        pool_length,
+        fixed_header_size,
+        &mut unverified,
+    )?;
     if layout.reference_base != layout.string_pool_start {
         unverified.note(
             JWC_ATTRIBUTE_UNVERIFIED,

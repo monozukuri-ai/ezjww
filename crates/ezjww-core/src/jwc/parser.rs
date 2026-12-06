@@ -236,20 +236,23 @@ fn text(
 ) -> Result<JwcEntityData, JwcError> {
     let start = xy(reader, offset, "text.start")?;
     let end = xy(reader, offset + 8, "text.end")?;
-    if start == end {
-        return Err(JwcError::unsupported(
-            offset,
-            "text.baseline",
-            "zero-length text baseline is unverified",
-        ));
-    }
+    // Index 0 is the free size: the record stores no size of its own, and slot 0
+    // of the preset table holds one size for every such text.
     let preset = reader.bytes(offset + 20, 1, "text.preset")?[0];
-    if !(1..=10).contains(&preset) {
+    if preset > 10 {
         return Err(JwcError::unsupported(
             offset + 20,
             "text.preset",
             "unverified text preset index",
         ));
+    }
+    if preset == 0 {
+        unverified.note(
+            JWC_ATTRIBUTE_UNVERIFIED,
+            "text.free_size",
+            offset + 20,
+            "preset 0",
+        );
     }
     color(
         header.text_presets[usize::from(preset)].pen_color,
@@ -274,12 +277,31 @@ fn text(
             "missing bounded NUL terminator",
         )
     })?;
-    if length == 0 {
-        return Err(JwcError::unsupported(
-            string_offset,
-            "text.content",
-            "empty text records are unverified",
-        ));
+    // A baseline is as long as its text, so an empty string has a zero-length
+    // baseline. Real files keep such records; they draw nothing, are retained
+    // here and skipped by the conversion. One without the other is unexplained.
+    match (start == end, length == 0) {
+        (false, false) => {}
+        (true, true) => unverified.note(
+            JWC_ATTRIBUTE_UNVERIFIED,
+            "text.empty",
+            offset,
+            format!("preset {preset}"),
+        ),
+        (true, false) => {
+            return Err(JwcError::unsupported(
+                offset,
+                "text.baseline",
+                "zero-length text baseline is unverified",
+            ))
+        }
+        (false, true) => {
+            return Err(JwcError::unsupported(
+                string_offset,
+                "text.content",
+                "empty text records are unverified",
+            ))
+        }
     }
     let content = reader.cp932(
         string_offset,

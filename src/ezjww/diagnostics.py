@@ -96,9 +96,10 @@ ISSUE_CODES: dict[str, IssueCode] = {
         "warning",
         "retained",
         "JWC parser",
-        "Record attribute values (style bits, flag bits, spare bytes, layer state "
-        "bits, text presets, unterminated layer/group name slots) lie outside the "
-        "reference corpus and were retained.",
+        "Record attribute or header framing values (style bits, flag bits, spare "
+        "bytes, layer state bits, text presets, free-size and empty texts, "
+        "unterminated layer/group name slots, pool address forms and padding, the "
+        "second signature letter) lie outside the reference corpus and were retained.",
     ),
     JWC_CURVE_MARKERS_UNVERIFIED: IssueCode(
         "warning",

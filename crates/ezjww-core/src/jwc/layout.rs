@@ -2,7 +2,9 @@ use serde::Serialize;
 
 use super::header::JwcEntityCounts;
 use super::reader::Reader;
+use super::unverified::UnverifiedCollector;
 use super::{JwcError, JWC_MAX_TEXT_BYTES, JWC_NAMES_SIZE};
+use crate::diagnostics::JWC_ATTRIBUTE_UNVERIFIED;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct JwcSection {
@@ -36,6 +38,7 @@ pub(super) fn validate_layout(
     pool_start: u32,
     pool_length: usize,
     fixed_header_size: usize,
+    unverified: &mut UnverifiedCollector,
 ) -> Result<JwcLayout, JwcError> {
     let mut offset = fixed_header_size;
     let mut section = |count: usize, stride: usize, field: &str| -> Result<JwcSection, JwcError> {
@@ -114,7 +117,7 @@ pub(super) fn validate_layout(
                     JwcError::limit(
                         string_pool.byte_offset + cursor,
                         "text.content",
-                        "text exceeds 256 bytes",
+                        format!("text exceeds {JWC_MAX_TEXT_BYTES} bytes"),
                     )
                 } else {
                     JwcError::invalid(
@@ -127,11 +130,21 @@ pub(super) fn validate_layout(
         cursor += length + 1;
     }
     if cursor != pool_length {
-        return Err(JwcError::unsupported(
+        // Some writers declare the pool longer than its strings and leave NUL
+        // bytes after the last one. They hold no text; anything else is unexplained.
+        if pool[cursor..].iter().any(|&b| b != 0) {
+            return Err(JwcError::unsupported(
+                string_pool.byte_offset + cursor,
+                "string_pool",
+                "unreferenced bytes in string pool",
+            ));
+        }
+        unverified.note(
+            JWC_ATTRIBUTE_UNVERIFIED,
+            "string_pool.padding",
             string_pool.byte_offset + cursor,
-            "string_pool",
-            "unreferenced bytes in string pool",
-        ));
+            format!("{} NUL byte(s)", pool_length - cursor),
+        );
     }
     Ok(JwcLayout {
         fixed_header: JwcSection {

@@ -42,6 +42,9 @@ pub const JWC_FIXED_HEADER_SIZE: usize = 2421;
 pub const JWC_FIXED_HEADER_SIZE_U16_SCALES: usize = 2389;
 /// Signature byte that selects the header profile (`f` = f32 scales, `.` = u16 scales).
 pub const JWC_SIGNATURE_VARIANT_OFFSET: usize = 22;
+/// Second signature letter that varies between writers (`m`, or `f` with the
+/// u16-scale header). It changes neither the header nor the record layout.
+pub const JWC_SIGNATURE_SECOND_VARIANT_OFFSET: usize = 24;
 pub const JWC_NAMES_SIZE: usize = 2304;
 /// Implementation resource limits, not claims about every JWC writer.
 pub const JWC_MAX_FILE_SIZE: usize = 64 * 1024 * 1024;
@@ -50,7 +53,9 @@ pub const JWC_MAX_FILE_SIZE: usize = 64 * 1024 * 1024;
 pub const JWC_MAX_ENTITIES: usize = 4_000_000;
 /// Declared text pool length; real files reach 88 KB (18,000 texts).
 pub const JWC_MAX_TEXT_POOL_BYTES: usize = 16 * 1024 * 1024;
-pub const JWC_MAX_TEXT_BYTES: usize = 256;
+/// Bytes of one text before its NUL terminator. The reference corpus stays within
+/// 256; real files hold longer strings, with CR LF between the lines of a block.
+pub const JWC_MAX_TEXT_BYTES: usize = 4096;
 
 /// Recognize the 13-byte family prefix, including unsupported or short files.
 pub fn is_jwc_signature(data: &[u8]) -> bool {

@@ -87,6 +87,54 @@ def test_unverified_flag_bits_are_retained_and_reported():
     assert ezjww.read_dxf_document(path)["entities"][0]["type"] == "LINE"
 
 
+def _set_csv(data, block, index, value):
+    end = data.index(0, block, block + 199)
+    fields = data[block:end].decode("ascii").split(",")
+    fields[index] = value
+    text = ",".join(fields).encode("ascii")
+    assert len(text) < 199
+    data[block : block + 199] = text + b"\0" + b" " * (198 - len(text))
+
+
+def test_text_forms_of_real_files_reach_the_python_readers(tmp_path):
+    base = Path(sample("q030")).read_bytes()
+
+    # A pool segment of five hex digits, and preset 0 (the free size) with slot 0
+    # of the table set to pen 2, 3.0 mm wide and 6.0 mm high.
+    data = bytearray(base)
+    _set_csv(data, 600, 0, "1abcd:0000")
+    _set_csv(data, 600, 1, "1abcd:0004")
+    data[2437:2441] = (0xABCD0000).to_bytes(4, "little")
+    data[2441] = 0
+    for offset, value in [(1709, 2), (1709 + 22, 30), (1709 + 44, 60)]:
+        data[offset : offset + 2] = value.to_bytes(2, "little")
+    path = tmp_path / "free_size.jwc"
+    path.write_bytes(data)
+    document = ezjww.read_jwc_document(str(path))
+    fields = {d["details"]["field"] for d in document["diagnostics"]}
+    assert {"header.pool_address", "text.free_size", "header.text_preset[0]"} <= fields
+    source = document["entities"][0]
+    assert source["content"] == "ABC" and source["text_preset"] == 0
+    baseline = (source["end"]["x"] - source["start"]["x"]) * 841 / 518
+    (text,) = ezjww.readfile(str(path)).modelspace()
+    # Three single-byte characters span the baseline; slot 0 is twice as high as wide.
+    assert text["height"] == pytest.approx(2 * 2 * baseline / 3)
+    assert text["width_factor"] == pytest.approx(0.5)
+
+    # An empty string with a zero-length baseline is kept in the source document
+    # and makes no output entity.
+    data = bytearray(base[:2445] + b"\0" + base[2449:])
+    _set_csv(data, 600, 1, "4000:0001")
+    data[2429:2437] = data[2421:2429]
+    path = tmp_path / "empty_text.jwc"
+    path.write_bytes(data)
+    document = ezjww.read_jwc_document(str(path))
+    assert document["entities"][0]["content"] == ""
+    assert [d["details"]["field"] for d in document["diagnostics"]] == ["text.empty"]
+    assert list(ezjww.readfile(str(path)).modelspace()) == []
+    assert ezjww.read_dxf_document(str(path))["entities"] == []
+
+
 @pytest.mark.parametrize("name,offset", [("r080", 2483)])
 def test_unsupported_inputs_fail_all_document_and_conversion_readers(name, offset):
     path = sample(name)

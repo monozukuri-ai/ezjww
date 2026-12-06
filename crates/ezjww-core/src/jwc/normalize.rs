@@ -209,7 +209,23 @@ pub fn normalize_jwc_document(
     let mut swapped_ellipses = 0_usize;
     let mut defaulted_styles = 0_usize;
     let mut defaulted_presets = std::collections::BTreeSet::new();
+    let mut empty_texts = 0_usize;
+    let mut free_size_texts = 0_usize;
     for (index, record) in doc.entities.iter().enumerate() {
+        if let JwcEntityData::Text {
+            start,
+            end,
+            content,
+            ..
+        } = &record.data
+        {
+            // The parser retains an empty string only together with a zero-length
+            // baseline. It draws nothing, so no output entity is made for it.
+            if content.is_empty() && start == end {
+                empty_texts += 1;
+                continue;
+            }
+        }
         let layer = match &record.data {
             JwcEntityData::Line { attributes, .. } | JwcEntityData::Arc { attributes, .. } => {
                 attributes.layer
@@ -284,7 +300,7 @@ pub fn normalize_jwc_document(
                     .header
                     .text_presets
                     .get(usize::from(*text_preset))
-                    .filter(|_| (1..=10).contains(text_preset))
+                    .filter(|_| *text_preset <= 10)
                     .ok_or_else(|| invalid(Some(index), "unknown text preset"))?;
                 base.pen_color = preset.pen_color;
             }
@@ -444,26 +460,46 @@ pub fn normalize_jwc_document(
                 end,
                 text_preset,
                 content,
+                raw_content,
                 ..
             } => {
                 let a = xy(*start)?;
                 let b = xy(*end)?;
                 let preset = &doc.header.text_presets[usize::from(*text_preset)];
-                let (width_tenths, height_tenths) = if preset.width_tenths == 0
-                    || preset.height_tenths == 0
-                {
-                    // A zero-sized preset was never produced by the reference
-                    // corpus; use the smallest reference preset (2.0 mm) instead.
-                    if defaulted_presets.insert(*text_preset) {
-                        report.notices.push(notice(Some(index), "text.size", "default", format!("Text preset {text_preset} stores a zero width or height; 2.0 mm was substituted.")));
-                    }
-                    (20, 20)
+                let (size_x, size_y, spacing) = if *text_preset == 0 {
+                    // Free size: no size is stored with the text, and the one size
+                    // of slot 0 does not fit every such text of a real file. A
+                    // baseline is as long as its characters are wide (a single-byte
+                    // character is half as wide as a double-byte one), so it gives
+                    // the width; the height follows the proportions of slot 0, or
+                    // the width.
+                    free_size_texts += 1;
+                    let width = 2. * (b.x - a.x).hypot(b.y - a.y) / raw_content.len() as f64;
+                    let ratio = if preset.width_tenths == 0 || preset.height_tenths == 0 {
+                        1.
+                    } else {
+                        f64::from(preset.height_tenths) / f64::from(preset.width_tenths)
+                    };
+                    (width, width * ratio, 0.)
                 } else {
-                    (preset.width_tenths, preset.height_tenths)
+                    let (width_tenths, height_tenths) = if preset.width_tenths == 0
+                        || preset.height_tenths == 0
+                    {
+                        // A zero-sized preset was never produced by the reference
+                        // corpus; use the smallest reference preset (2.0 mm) instead.
+                        if defaulted_presets.insert(*text_preset) {
+                            report.notices.push(notice(Some(index), "text.size", "default", format!("Text preset {text_preset} stores a zero width or height; 2.0 mm was substituted.")));
+                        }
+                        (20, 20)
+                    } else {
+                        (preset.width_tenths, preset.height_tenths)
+                    };
+                    (
+                        f64::from(width_tenths) / 10. * scale,
+                        f64::from(height_tenths) / 10. * scale,
+                        f64::from(preset.spacing_tenths) / 10. * scale,
+                    )
                 };
-                let size_x = f64::from(width_tenths) / 10. * scale;
-                let size_y = f64::from(height_tenths) / 10. * scale;
-                let spacing = f64::from(preset.spacing_tenths) / 10. * scale;
                 if a == b
                     || content.is_empty()
                     || size_x <= 0.
@@ -508,6 +544,12 @@ pub fn normalize_jwc_document(
     }
     if defaulted_styles != 0 {
         report.notices.push(notice(None, "line_style", "default", format!("{defaulted_styles} record(s) store line style 0, which is not a Jw_cad style number; they were drawn continuous (style 1).")));
+    }
+    if free_size_texts != 0 {
+        report.notices.push(notice(None, "text.size", "derived", format!("{free_size_texts} text record(s) use preset 0, the free size, which stores no size with the text; the width was taken from the baseline (twice its length per byte) and the height from the proportions of preset slot 0.")));
+    }
+    if empty_texts != 0 {
+        report.notices.push(notice(None, "text.empty", "derived", format!("{empty_texts} text record(s) store an empty string with a zero-length baseline; they draw nothing and were not converted.")));
     }
     Ok(JwcNormalizedDocument {
         entities,
