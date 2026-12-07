@@ -344,11 +344,12 @@ pub(crate) struct ConversionView<'a> {
 pub fn convert_document_with_options(doc: &JwwDocument, options: ConvertOptions) -> DxfDocument {
     let layers = std::array::from_fn(|g| {
         std::array::from_fn(|l| {
-            let layer = &doc.header.layer_groups[g].layers[l];
+            let group = &doc.header.layer_groups[g];
+            let layer = &group.layers[l];
             ConversionLayer {
                 name: &layer.name,
-                frozen: layer.state == 0,
-                locked: layer.protect != 0,
+                frozen: group.state == 0 || layer.state == 0,
+                locked: group.protect != 0 || layer.protect != 0,
             }
         })
     });
@@ -2755,7 +2756,7 @@ mod tests {
             paper_size: 0,
             write_layer_group: 0,
             layer_groups: array::from_fn(|g| LayerGroupHeader {
-                state: 0,
+                state: if g == 0 { 3 } else { 2 },
                 write_layer: 0,
                 scale: 1.0,
                 protect: 0,
@@ -4877,5 +4878,32 @@ mod tests {
 
     fn nearly_eq(a: f64, b: f64) -> bool {
         (a - b).abs() < 1e-6
+    }
+
+    #[test]
+    fn convert_document_propagates_layer_group_hidden_and_protect_states() {
+        let mut header = empty_header();
+        header.layer_groups[0].state = 3;
+        header.layer_groups[0].layers[0].state = 3;
+        header.layer_groups[0].layers[1].state = 0;
+        header.layer_groups[1].state = 0;
+        header.layer_groups[1].layers[0].state = 3;
+        header.layer_groups[2].state = 2;
+        header.layer_groups[2].protect = 1;
+        header.layer_groups[2].layers[0].state = 3;
+        header.layer_groups[2].layers[0].protect = 0;
+
+        let doc = JwwDocument {
+            header,
+            entities: vec![],
+            block_defs: vec![],
+            images: vec![],
+        };
+        let dxf = convert_document(&doc);
+
+        assert!(!dxf.layers[0].frozen && !dxf.layers[0].locked);
+        assert!(dxf.layers[1].frozen && !dxf.layers[1].locked);
+        assert!(dxf.layers[16].frozen && !dxf.layers[16].locked);
+        assert!(!dxf.layers[32].frozen && dxf.layers[32].locked);
     }
 }
