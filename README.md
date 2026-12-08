@@ -298,6 +298,12 @@ is unknown and returned as `None` in Python or `null` in TypeScript.
 - [JWW signature](https://github.com/monozukuri-ai/ezjww/blob/main/docs/JWW_SIGNATURE.md)
 - [Browser example](https://github.com/monozukuri-ai/ezjww/blob/main/packages/ezjww/examples/browser/README.md)
 
+## Support ezjww
+
+If ezjww helps you create JWW drawings or automate your CAD work, consider
+[sponsoring the maintainer](https://github.com/sponsors/neka-nat).
+Both one-time and monthly contributions are welcome.
+
 ## 日本語
 
 `ezjww` は、Jw_cad の図面（JWW・JWC・JWS）を Python と TypeScript から読み、JWW を書き出し、DXF に変換するライブラリです。中身は Rust で、Jw_cad 本体は要りません。
