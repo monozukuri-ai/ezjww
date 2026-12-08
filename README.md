@@ -112,6 +112,10 @@ drawing.saveas("created.jww")
 drawing.save_dxf("created.dxf", target_version="AC1024")
 ```
 
+If you share a JWW drawing exported with ezjww, we’d appreciate a mention in the
+accompanying description. A short credit is enough: “The JWW file was exported
+with [ezjww](https://github.com/monozukuri-ai/ezjww).”
+
 Coordinates are paper millimeters, with the origin at the paper center and +Y up.
 Edit `drawing.options` and the native entity dictionaries returned by `add_*`.
 See [JWW writing](https://github.com/monozukuri-ai/ezjww/blob/main/docs/JWW_WRITE.md) for supported attributes, validation and native
