@@ -287,6 +287,64 @@ def test_dimension_points_keep_pen_style_one():
     d.to_jww_bytes()  # the points' pen style 2 was refused before
 
 
+@pytest.mark.parametrize("stream", [False, True])
+def test_hatch_and_dimension_value_roundtrip(tmp_path, stream):
+    d = ezjww.new()
+    if stream:
+        d.stream_entities()
+    m = d.modelspace()
+    m.add_line((0, 0), (10, 10))
+    m.add_line((0, 0), (10, 10), jwwattribs={"flag": 0x20})
+    m.add_dimension(
+        (0, 0), (60, 0), "6,000", (25, 1),
+        text_options={"text_type": 3, "jwwattribs": {"pen_style": 2, "pen_width": 0x1043}},
+    )
+    path = tmp_path / "hatch_dimension.jww"
+    d.saveas(path)
+    parsed = ezjww.read_document(str(path))
+    if stream:
+        assert d.refused_entities == []
+    ordinary, hatch, dimension = parsed["entities"]
+    assert [ordinary["base"]["flag"], hatch["base"]["flag"]] == [0, 0x20]
+    value = dimension["text"]
+    assert (value["content"], value["text_type"]) == ("6,000", 3)
+    base = value["base"]
+    assert (base["flag"], base["pen_style"], base["pen_width"]) == (0x4010, 2, 0x1043)
+    converted = ezjww.to_write_document(parsed)
+    assert converted["document"] is not None, converted["diagnostics"]
+    rewritten = tmp_path / "converted.jww"
+    rewritten.write_bytes(ezjww.to_jww_bytes(converted["document"]))
+    assert ezjww.read_document(str(rewritten))["entities"] == parsed["entities"]
+
+
+@pytest.mark.parametrize(
+    ("member", "attrs", "field"),
+    [
+        ("standalone_text", {"flag": 0x4010, "pen_style": 2}, "pen_style"),
+        ("standalone_text", {"flag": 0x4010, "pen_width": 0x1043}, "pen_width"),
+        ("text", {"flag": 0x10, "pen_style": 2}, "pen_style"),
+        ("text", {"flag": 0x4000, "pen_width": 0x1043}, "pen_width"),
+        ("text", {"pen_style": 3}, "pen_style"),
+        ("text", {"pen_width": 0x1041}, "pen_width"),
+        ("text", {"pen_width": 0x0300}, "pen_width"),
+        ("text", {"pen_width": 0x0C00}, "pen_width"),
+        ("line", {"flag": 0x20}, "flag"),
+        ("aux_points", {"pen_style": 2}, "pen_style"),
+    ],
+)
+def test_dimension_attribute_limits(member, attrs, field):
+    d = ezjww.new()
+    m = d.modelspace()
+    if member == "standalone_text":
+        m.add_text("value", (0, 0), jwwattribs=attrs)
+    else:
+        dimension = m.add_dimension((0, 0), (60, 0), "60", (25, 1))
+        item = dimension[member][0] if member == "aux_points" else dimension[member]
+        item["base"].update(attrs)
+    with pytest.raises(ValueError, match=rf"\.base\.{field}:"):
+        d.to_jww_bytes()
+
+
 @pytest.mark.parametrize("color", [10, 16, 99, 357])
 def test_reserved_color_numbers_are_rejected_for_lines(color):
     d = ezjww.new()

@@ -164,12 +164,21 @@ pub(super) fn image_reference(entity: &Entity, path: &str, images: &[EmbeddedIma
 }
 
 pub(super) fn entity(entity: &Entity, path: &str, _options: &super::JwwWriteOptions) -> Result {
+    entity_in_context(entity, path, false)
+}
+
+fn entity_in_context(entity: &Entity, path: &str, dimension_member: bool) -> Result {
     let check = |field: &str, value: f64| finite(value, &format!("{path}.{field}"));
     let valid =
         |field: &str, ok: bool, reason: &str| require(ok, &format!("{path}.{field}"), reason);
     match entity {
         Entity::Line(line) => {
-            base(&line.base, path, false, false)?;
+            let role = if dimension_member {
+                BaseRole::Other
+            } else {
+                BaseRole::Line
+            };
+            base(&line.base, path, role)?;
             for (field, value) in [
                 ("start_x", line.start_x),
                 ("start_y", line.start_y),
@@ -180,7 +189,7 @@ pub(super) fn entity(entity: &Entity, path: &str, _options: &super::JwwWriteOpti
             }
         }
         Entity::Arc(arc) => {
-            base(&arc.base, path, false, false)?;
+            base(&arc.base, path, BaseRole::Other)?;
             valid(
                 "base.flag",
                 arc.base.flag == 0,
@@ -228,7 +237,7 @@ pub(super) fn entity(entity: &Entity, path: &str, _options: &super::JwwWriteOpti
             }
         }
         Entity::Point(point) => {
-            base(&point.base, path, true, false)?;
+            base(&point.base, path, BaseRole::Point)?;
             check("x", point.x)?;
             check("y", point.y)?;
             valid(
@@ -249,7 +258,12 @@ pub(super) fn entity(entity: &Entity, path: &str, _options: &super::JwwWriteOpti
             )?;
         }
         Entity::Text(text) => {
-            base(&text.base, path, false, true)?;
+            let role = if dimension_member && text.base.flag == 0x4010 {
+                BaseRole::DimensionValue
+            } else {
+                BaseRole::Text
+            };
+            base(&text.base, path, role)?;
             for (field, value) in [
                 ("start_x", text.start_x),
                 ("start_y", text.start_y),
@@ -411,7 +425,7 @@ pub(super) fn entity(entity: &Entity, path: &str, _options: &super::JwwWriteOpti
             )?;
         }
         Entity::Block(b) => {
-            base(&b.base, path, false, false)?;
+            base(&b.base, path, BaseRole::Other)?;
             for (field, value) in [
                 ("ref_x", b.ref_x),
                 ("ref_y", b.ref_y),
@@ -428,7 +442,7 @@ pub(super) fn entity(entity: &Entity, path: &str, _options: &super::JwwWriteOpti
             )?;
         }
         Entity::Dimension(d) => {
-            base(&d.base, path, false, false)?;
+            base(&d.base, path, BaseRole::Other)?;
             valid(
                 "sxf_mode",
                 matches!(d.sxf_mode, Some(0 | 1)),
@@ -444,28 +458,20 @@ pub(super) fn entity(entity: &Entity, path: &str, _options: &super::JwwWriteOpti
                 d.aux_points.len() == 4,
                 "expected four auxiliary points",
             )?;
-            self::entity(
-                &Entity::Line(d.line.clone()),
-                &format!("{path}.line"),
-                _options,
-            )?;
-            self::entity(
-                &Entity::Text(d.text.clone()),
-                &format!("{path}.text"),
-                _options,
-            )?;
+            entity_in_context(&Entity::Line(d.line.clone()), &format!("{path}.line"), true)?;
+            entity_in_context(&Entity::Text(d.text.clone()), &format!("{path}.text"), true)?;
             for (i, line) in d.aux_lines.iter().enumerate() {
-                self::entity(
+                entity_in_context(
                     &Entity::Line(line.clone()),
                     &format!("{path}.aux_lines[{i}]"),
-                    _options,
+                    true,
                 )?;
             }
             for (i, point) in d.aux_points.iter().enumerate() {
-                self::entity(
+                entity_in_context(
                     &Entity::Point(point.clone()),
                     &format!("{path}.aux_points[{i}]"),
-                    _options,
+                    true,
                 )?;
             }
         }
@@ -481,20 +487,37 @@ fn crosses(a: (f64, f64), b: (f64, f64), c: (f64, f64), d: (f64, f64)) -> bool {
     opposite(side(a, b, c), side(a, b, d)) && opposite(side(c, d, a), side(c, d, b))
 }
 
-fn base(base: &EntityBase, path: &str, point: bool, text: bool) -> Result {
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum BaseRole {
+    Line,
+    Point,
+    Text,
+    DimensionValue,
+    Other,
+}
+
+fn base(base: &EntityBase, path: &str, role: BaseRole) -> Result {
     let path = format!("{path}.base");
-    require(
-        base.group == 0
-            && if text {
-                matches!(base.flag, 0 | 0x10 | 0x4000 | 0x4010)
-            } else if point {
-                matches!(base.flag, 0 | 0x40)
-            } else {
-                matches!(base.flag, 0 | 0x2000)
-            },
-        &path,
-        "only named dimension attribute flags are supported; curve groups are unsupported",
-    )?;
+    if base.group != 0 {
+        return Err(JwwWriteError::invalid(
+            format!("{path}.group"),
+            "curve groups are unsupported",
+        ));
+    }
+    let valid_flag = match role {
+        BaseRole::Line => matches!(base.flag, 0 | 0x20 | 0x2000),
+        BaseRole::Point => matches!(base.flag, 0 | 0x40),
+        BaseRole::Text | BaseRole::DimensionValue => {
+            matches!(base.flag, 0 | 0x10 | 0x4000 | 0x4010)
+        }
+        BaseRole::Other => matches!(base.flag, 0 | 0x2000),
+    };
+    if !valid_flag {
+        return Err(JwwWriteError::invalid(
+            format!("{path}.flag"),
+            "unsupported attribute flag for this entity",
+        ));
+    }
     require(base.layer < 16, &format!("{path}.layer"), "expected 0..=15")?;
     require(
         base.layer_group < 16,
@@ -506,24 +529,30 @@ fn base(base: &EntityBase, path: &str, point: bool, text: bool) -> Result {
         &format!("{path}.pen_color"),
         "expected pen color 1..=9 or 100..=356 (SXF); 10 is reserved for solid RGB",
     )?;
-    if text || point {
-        require(
-            base.pen_style == 1,
-            &format!("{path}.pen_style"),
-            "only the default text anchor or ordinary point style (1) is supported",
-        )?;
-    } else {
-        require(
+    let (valid_style, expected) = match role {
+        BaseRole::DimensionValue => (
+            matches!(base.pen_style, 1 | 2),
+            "expected dimension text anchor 1 or 2",
+        ),
+        BaseRole::Text => (base.pen_style == 1, "expected text anchor 1"),
+        BaseRole::Point => (base.pen_style == 1, "expected ordinary point style 1"),
+        BaseRole::Line | BaseRole::Other => (
             matches!(base.pen_style, 1..=9 | 16..=19 | 30..=62),
-            &format!("{path}.pen_style"),
             "expected line style 1..=9, 16..=19 or 30..=62",
-        )?;
-    }
-    if text {
+        ),
+    };
+    require(valid_style, &format!("{path}.pen_style"), expected)?;
+    if matches!(role, BaseRole::Text | BaseRole::DimensionValue) {
+        // Jw_cad stores 0x1043 on dimension values. Bit 0 has no documented
+        // meaning on its own, so accept this complete value alongside the known settings.
+        let native_value = role == BaseRole::DimensionValue && base.pen_width == 0x1043;
         require(
-            (base.pen_width == 0 || (base.flag & 0x4010 != 0 && base.pen_width & !0x3ffa == 0))
-                && base.pen_width & 0x300 != 0x300
-                && base.pen_width & 0xc00 != 0xc00,
+            base.pen_width == 0
+                || native_value
+                || (base.flag & 0x4010 != 0
+                    && base.pen_width & !0x3ffa == 0
+                    && base.pen_width & 0x300 != 0x300
+                    && base.pen_width & 0xc00 != 0xc00),
             &format!("{path}.pen_width"),
             "expected zero or a supported dimension text flag combination",
         )?;
@@ -543,7 +572,7 @@ fn solid_base(value: &EntityBase, color: Option<u32>, path: &str) -> Result {
     if color.is_some() {
         copy.pen_color = 1;
     }
-    base(&copy, path, false, false)?;
+    base(&copy, path, BaseRole::Other)?;
     require(
         value.flag == 0,
         &format!("{path}.base.flag"),
@@ -686,7 +715,7 @@ pub(super) fn blocks(block_defs: &[BlockDef], top_level: impl IntoIterator<Item 
             "block_defs.name",
             "expected a nonempty block name; only native SfigorgFlag 4 is supported",
         )?;
-        base(&d.base, "block_defs", false, false)?;
+        base(&d.base, "block_defs", BaseRole::Other)?;
     }
     let missing = || JwwWriteError::invalid("block.def_number", "missing block definition");
     for number in top_level {

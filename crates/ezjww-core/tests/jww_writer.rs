@@ -217,12 +217,12 @@ fn invalid_coordinates_and_unsupported_attributes_are_rejected() {
     }
     let mut doc = line_document();
     if let Entity::Line(line) = &mut doc.entities[0] {
-        line.base.flag = 0x20;
+        line.base.flag = 0x2020; // Hatch and dimension-line flags combined.
     }
     assert!(to_jww_bytes(&doc)
         .unwrap_err()
         .to_string()
-        .starts_with("entities[0].base:"));
+        .starts_with("entities[0].base.flag:"));
 }
 
 #[test]

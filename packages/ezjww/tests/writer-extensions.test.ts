@@ -20,7 +20,7 @@ describe("extended writer contract", () => {
   });
   it("writes ellipse, solid, dimension and nested block definitions", () => {
     const d = newJwwDocument();
-    const text = { base: { ...base(), flag: 0x4010 }, start_x: 2, start_y: 1, end_x: 5, end_y: 1,
+    const text = { base: { ...base(), flag: 0x4010, pen_style: 2, pen_width: 0x1043 }, start_x: 2, start_y: 1, end_x: 5, end_y: 1,
       size_x: 3, size_y: 3, spacing: 0, text_type: 10000, angle: 0, font_name: "Arial", content: "10" };
     const point = { base: { ...base(), flag: 0x40 }, x: 0, y: 0, is_temporary: false, code: 0, angle: 0, scale: 0 };
     const { type: _type, ...payload } = line();
@@ -32,14 +32,27 @@ describe("extended writer contract", () => {
         point2_x: 10, point2_y: 10, point3_x: 0, point3_y: 10 },
       { type: "DIMENSION", base: base(), line: payload, text, sxf_mode: 0,
         aux_lines: [payload, payload], aux_points: [point, point, point, point] });
-    d.block_defs = [{ base: base(), number: 0, name: "part", is_referenced: true, entities: [line()] }];
+    const hatch = { ...line(), base: { ...base(), flag: 0x20 } };
+    d.block_defs = [{ base: base(), number: 0, name: "part", is_referenced: true, entities: [line(), hatch] }];
     d.entities.push({ type: "BLOCK", base: base(), def_number: 0, ref_x: 0, ref_y: 0,
       scale_x: 0.01, scale_y: 0.01, rotation: 0.5 });
     const parsed = readDocument(toJwwBytes(d));
     expect(parsed.entities.map(e => e.type)).toEqual(["CIRCLE", "SOLID", "DIMENSION", "BLOCK"]);
+    expect(parsed.entities[2].text?.base).toEqual(text.base);
+    expect(parsed.block_defs[0].entities.map(e => e.base.flag)).toEqual([0, 0x20]);
     const converted = toWriteDocument(parsed);
     expect(converted.document).not.toBeNull();
     expect(readDocument(toJwwBytes(converted.document!)).entities).toEqual(parsed.entities);
+    expect(converted.document!.block_defs?.[0].entities).toEqual([line(), hatch]);
+  });
+  it("preserves a signed printer width setting across conversion", () => {
+    const d = newJwwDocument();
+    const pens = d.options.pens!;
+    pens.max_draw_width = -300;
+    pens.width_unit = "hundredth_mm";
+    const parsed = readDocument(toJwwBytes(d));
+    expect(parsed.header.pens?.max_draw_width).toBe(-300);
+    expect(toWriteDocument(parsed).document?.options.pens).toEqual(pens);
   });
   it.each([10, 16, 99, 357])("rejects reserved/out-of-range pen %i", pen_color => {
     const d = newJwwDocument();

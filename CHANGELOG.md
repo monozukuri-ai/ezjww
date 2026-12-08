@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- JWW writing accepts hatch lines with `base.flag = 0x20`. Inline dimension
+  values with flag `0x4010` accept anchor 2 and the native dimension setting
+  `0x1043` through `text_options["jwwattribs"]` or the raw text base.
+- The TypeScript writer preserves signed `pens.max_draw_width` settings such
+  as `-300` when writing a drawing or converting a reader document.
+
 - JWC reading accepts further forms found in real DOS-era files. Each was
   compared with the drawing Jw_cad itself reads from such a file (entities,
   positions, text contents, layers, paper and scales): a string-pool segment of

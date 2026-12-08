@@ -18,7 +18,7 @@ Validation runs before bytes are returned or a destination file is replaced.
 | R8 helpers | `select_layer`, `extend`, public `new_jww_document` / `to_jww_bytes`, explicit `to_write_document` / `toWriteDocument`, paper dimensions and Linux/Wine harness |
 
 Version 600 remains unsupported, as permitted by the low-priority request.
-Marker/temporary points, alternate text anchors and arbitrary curve flags
+Marker/temporary points and arbitrary curve flags
 remain outside the bounded writer; embedded images arrived in 0.6.0 (see
 [JWW_WRITE.md](JWW_WRITE.md#images)). The native application's editing, printing
 and Windows desktop behavior need separate qualification.
@@ -111,7 +111,8 @@ reader's type for a full ellipse. A full ellipse has start 0 and sweep 2π.
 msp.add_dimension((0, 0), (40, 0), "40", (15, 4), sxf_mode=1,
     aux_lines=[((0, -10), (0, 5)), ((40, -10), (40, 5))],
     aux_points=[(0, 0), (40, 0), (0, -10), (40, -10)],
-    text_options={"size_x": 3, "size_y": 3})
+    text_options={"size_x": 3, "size_y": 3,
+                  "jwwattribs": {"pen_style": 2, "pen_width": 0x1043}})
 part = ezjww.new().modelspace()
 part.add_line((0, 0), (1000, 0))
 number = drawing.add_block("part", part.entities)
@@ -124,12 +125,14 @@ unused slots are zero-filled. SXF mode 1 requires all six slots. Raw input alway
 requires their full lengths. The helper sets LINE/outer flags `0x2000`, value TEXT
 `0x4010` and auxiliary POINT `0x0040`. The members take the helper's `jwwattribs`,
 except that the auxiliary points keep pen style 1, the only one points support,
-and the value TEXT takes `text_options["jwwattribs"]` over them (a text also
-supports pen style 1 only). Use `jwwattribs={"dimension": "line"}`,
+and the value TEXT takes `text_options["jwwattribs"]` over them.
+Use `jwwattribs={"dimension": "line"}`,
 `"value_text"` or `"aux"` for individual elements; conflicting flags are errors.
-Supported text dimension-setting bits are `0x3ffa`, with mutually exclusive
-rounding/prefix-suffix choices validated. The caller supplies the displayed value;
-this API does not implement native dimension editing or automatic measurement.
+The supported dimension settings in `pen_width` use the bit mask `0x3ffa`,
+with mutually exclusive rounding and prefix/suffix choices. An inline dimension
+value with flag `0x4010` also accepts the exact setting `0x1043` and can use
+text anchor 1 or 2. The caller handles measurement and dimension edits and
+passes the displayed value as the `text` argument to `add_dimension`.
 
 The reader now preserves each inline dimension member's `base`. The explicit
 converter rejects older cached dimension dictionaries without these attributes;

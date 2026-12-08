@@ -67,6 +67,10 @@ mapping sets fields in the entity's `base`: `pen_style`, `pen_color`, `pen_width
 `layer`, `layer_group`, `group`, `flag`. The support limits in the table below
 apply. Unrecognized attribute names are rejected.
 
+To mark an individual line as part of a hatch, use
+`msp.add_line(start, end, jwwattribs={"flag": 0x20})`. Supply the endpoints of
+each hatch segment and choose its layer and pen as for any other line.
+
 Python arc/ellipse/block builders take degrees and store native radians.
 `add_arc(..., flatness=1.0, tilt_angle=0.0)` and `add_ellipse(...)` support
 minor/major radius ratios in `(0, 1]`. `add_text(..., end=None)` can estimate the
@@ -246,10 +250,10 @@ also returns a mutable entity reference.
 | Entity `base.pen_color` | 1..9 or 100..356; SOLID/CIRCLE_SOLID use 10 for inline COLORREF |
 | Line/arc `base.pen_style` | 1..9, 16..19, 30..62 |
 | Line/arc/point `base.pen_width` | Native width code 0..500; 0 uses pen defaults |
-| Point/text `base.pen_style` | 1 (ordinary point / default text anchor) |
-| Text `base.pen_width` | 0 or the validated dimension flag combinations |
+| Point/text `base.pen_style` | 1 (ordinary point or default text anchor). A `DIMENSION.text` with flag `0x4010` also accepts anchor 2. |
+| Text `base.pen_width` | 0 or supported dimension settings, including `0x1043` on a `DIMENSION.text` with flag `0x4010` |
 | Entity `base.group` | 0; curve groups are unsupported |
-| Entity `base.flag` | 0 or supported dimension flags; see extension guide |
+| Entity `base.flag` | 0, supported dimension flags, or `0x20` on a hatch LINE in modelspace or a block definition |
 | `palette`, `line_types`, `text_presets`, `pens` | Optional reader-shaped tables; defaults supplied by `new_jww_document()`. `pens` is the line width of each pen color; see the extension guide |
 
 Only the current group may have state 3, and each group must have exactly one
@@ -295,7 +299,6 @@ table from a locally installed, hash-checked executable without redistributing i
   free-size text type 0 and `ＭＳ ゴシック`. Types 0..10 accept style offsets
   10000/20000/30000. The serialization reference's code calls 10000 italic and
   20000 bold (its prose reverses these labels); the raw value is retained.
-  Alternative anchors remain unsupported.
 - Supply baseline endpoints explicitly or use the Python estimate. There is no font measurement.
   Jw_cad recalculates the endpoint and may choose a matching text preset on save.
 - Strings use MFC UTF-16LE, including supplementary characters. The Rust codec

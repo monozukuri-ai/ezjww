@@ -15,8 +15,9 @@ fn input(value: JsValue, path: &str, depth: usize) -> Result<Value, JsValue> {
         return Ok(Value::Bool(v));
     }
     if let Some(v) = value.as_f64() {
-        if v.fract() == 0.0 && (0.0..=u32::MAX as f64).contains(&v) {
-            return Ok(Value::from(v as u32));
+        // Header fields include signed i32 pen widths as well as u32 values.
+        if v.fract() == 0.0 && (f64::from(i32::MIN)..=f64::from(u32::MAX)).contains(&v) {
+            return Ok(Value::from(v as i64));
         }
         return serde_json::Number::from_f64(v)
             .map(Value::Number)
