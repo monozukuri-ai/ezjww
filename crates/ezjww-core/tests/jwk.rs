@@ -1,11 +1,11 @@
 use ezjww_core::{
     convert_jwk_document, detect_file_format, detect_format, is_jwk_signature,
     jwk::{JwkEntityData, JwkSection, JWK_HEADER_SIZE, JWK_MAX_TEXT_BYTES, JWK_SIGNATURE},
-    normalize_jwk_document, parse_cad_document, parse_document, parse_jwc_document,
-    parse_jwk_document, parse_jwk_header, parse_jws_document, read_cad_document_from_file,
-    read_jwk_document_from_file, read_jwk_header_from_file, read_jws_document_from_file,
-    CadDocument, CadError, CadFormat, ConvertOptions, Coord2D, DiagnosticDetails, DxfEntity,
-    Entity, JwkError, TextEncoding,
+    normalize_jwk_document, normalize_jwk_document_with, parse_cad_document, parse_document,
+    parse_jwc_document, parse_jwk_document, parse_jwk_header, parse_jws_document,
+    read_cad_document_from_file, read_jwk_document_from_file, read_jwk_header_from_file,
+    read_jws_document_from_file, CadDocument, CadError, CadFormat, ConvertOptions, Coord2D,
+    DiagnosticDetails, DxfEntity, Entity, JwkError, JwkTextSizing, TextEncoding,
 };
 use std::{f64::consts::PI, fs, path::Path};
 
@@ -489,4 +489,138 @@ fn empty_text_is_omitted_but_an_incomplete_image_prefix_is_a_label() {
     assert_eq!(norm.report.omitted_empty_texts, 1);
     assert_eq!(norm.report.source_entity_indices, [0, 1, 2, 3, 4, 5, 6]);
     assert!(matches!(&norm.entities[6],Entity::Text(t) if t.content=="^@BM123"));
+}
+
+/// The header CSV of `data` without its NUL: `fill` runs to the end of the line.
+fn csv_without_nul(data: &[u8], fill: u8) -> (Vec<u8>, usize) {
+    let mut bytes = data.to_vec();
+    let nul = 200 + bytes[200..399].iter().position(|&b| b == 0).unwrap();
+    bytes[nul..399].fill(fill);
+    (bytes, nul)
+}
+
+// Symbols written by other programs pad the CSV with spaces and store no NUL.
+#[test]
+fn a_header_csv_may_end_at_space_padding() {
+    let reference = parse_jwk_document(MIXED).unwrap();
+    let (spaces, end) = csv_without_nul(MIXED, b' ');
+    let doc = parse_jwk_document(&spaces).unwrap();
+    assert_eq!(doc.header.counts, reference.header.counts);
+    assert_eq!(doc.header.preview, reference.header.preview);
+    assert_eq!(
+        doc.header.scale_denominator,
+        reference.header.scale_denominator
+    );
+    assert_eq!(doc.header.layout, reference.header.layout);
+    assert_eq!(doc.header.raw_bytes, &spaces[..JWK_HEADER_SIZE]);
+    assert_eq!(doc.entities, reference.entities);
+    assert_eq!(doc.diagnostics.len(), 1);
+    assert_eq!(doc.diagnostics[0].code, "JWK_ATTRIBUTE_UNVERIFIED");
+    assert!(matches!(
+        &doc.diagnostics[0].details,
+        DiagnosticDetails::Unverified(d)
+            if d.field == "header.csv_terminator" && d.byte_offset == end && d.count == 1
+    ));
+    assert_eq!(
+        normalize_jwk_document(&doc).unwrap().entities,
+        normalize_jwk_document(&reference).unwrap().entities
+    );
+
+    // Spaces before the NUL are padding as well.
+    let mut late_nul = spaces.clone();
+    late_nul[end + 3] = 0;
+    let doc = parse_jwk_document(&late_nul).unwrap();
+    assert_eq!(doc.entities, reference.entities);
+    assert_eq!(doc.diagnostics.len(), 1);
+
+    // The padding holds spaces only, and a line of padding has no fields.
+    for at in [end + 1, 398] {
+        assert!(
+            parse_jwk_header(&patched(&spaces, at, b"1")).is_err(),
+            "{at}"
+        );
+    }
+    let mut after_nul = late_nul.clone();
+    after_nul[end + 4] = b'1';
+    assert!(parse_jwk_header(&after_nul).is_err());
+    let mut blank = MIXED.to_vec();
+    blank[200..399].fill(b' ');
+    assert!(parse_jwk_header(&blank).is_err());
+    let (unterminated, _) = csv_without_nul(MIXED, b'1');
+    assert!(parse_jwk_header(&unterminated).is_err());
+}
+
+// A text keeps its preset where the preset spans the stored baseline.
+#[test]
+fn stored_baseline_sizing_scales_only_text_the_preset_does_not_span() {
+    let root = Path::new(SAMPLES);
+    for name in CASES {
+        if *name == "free" {
+            continue;
+        }
+        let data = fs::read(root.join(format!("native/{name}.jwk"))).unwrap();
+        let doc = parse_jwk_document(&data).unwrap();
+        let fitted = normalize_jwk_document_with(&doc, JwkTextSizing::StoredBaseline).unwrap();
+        assert_eq!(fitted, normalize_jwk_document(&doc).unwrap(), "{name}");
+        assert_eq!(fitted.texts_sized_from_baseline, 0, "{name}");
+    }
+    let doc = parse_jwk_document(MIXED).unwrap();
+    assert_eq!(
+        normalize_jwk_document_with(&doc, JwkTextSizing::ReferencePresets).unwrap(),
+        normalize_jwk_document(&doc).unwrap()
+    );
+
+    // "配管A12" of preset 3 spans 12 mm. Store a baseline of 120 mm instead.
+    let Entity::Text(reference) = &normalize_jwk_document(&doc).unwrap().entities[6] else {
+        panic!()
+    };
+    approx(reference.end_x - reference.start_x, 12.);
+    let end_x = (reference.start_x + 120.) as f32;
+    let long = patched(MIXED, 542 + 8, &end_x.to_le_bytes());
+    let doc = parse_jwk_document(&long).unwrap();
+    let preset = normalize_jwk_document(&doc).unwrap();
+    assert_eq!(preset.texts_sized_from_baseline, 0);
+    assert_eq!(preset.report.text_endpoints_adjusted, 1);
+    approx(preset.report.max_text_endpoint_delta_mm, 108.);
+    assert_eq!(&preset.entities[6], &Entity::Text(reference.clone()));
+    let fitted = normalize_jwk_document_with(&doc, JwkTextSizing::StoredBaseline).unwrap();
+    assert_eq!(fitted.texts_sized_from_baseline, 1);
+    assert_eq!(fitted.report.text_endpoints_adjusted, 0);
+    assert_eq!(fitted.report.max_text_endpoint_delta_mm, 0.);
+    assert_eq!(fitted.entities[..6], preset.entities[..6]);
+    assert_eq!(fitted.entities[7], preset.entities[7]);
+    let Entity::Text(text) = &fitted.entities[6] else {
+        panic!()
+    };
+    approx(text.size_x, 30.);
+    approx(text.size_y, 30.);
+    approx(text.spacing, 5.);
+    approx(text.end_x, reference.start_x + 120.);
+    approx(text.end_y, reference.start_y);
+    assert_eq!(
+        (text.start_x, text.start_y, text.angle, text.text_type),
+        (
+            reference.start_x,
+            reference.start_y,
+            reference.angle,
+            reference.text_type
+        )
+    );
+    assert_eq!(text.content, reference.content);
+
+    // A free-size text was registered wider than the preset it was given.
+    let data = fs::read(root.join("native/free.jwk")).unwrap();
+    let doc = parse_jwk_document(&data).unwrap();
+    let preset = normalize_jwk_document(&doc).unwrap();
+    let fitted = normalize_jwk_document_with(&doc, JwkTextSizing::StoredBaseline).unwrap();
+    assert_eq!(preset.report.text_endpoints_adjusted, 1);
+    assert_eq!(fitted.texts_sized_from_baseline, 1);
+    assert_eq!(fitted.report.text_endpoints_adjusted, 0);
+
+    // A text without a baseline keeps the preset.
+    let start = MIXED[542..550].to_vec();
+    let doc = parse_jwk_document(&patched(MIXED, 542 + 8, &start)).unwrap();
+    let fitted = normalize_jwk_document_with(&doc, JwkTextSizing::StoredBaseline).unwrap();
+    assert_eq!(fitted.texts_sized_from_baseline, 0);
+    assert_eq!(&fitted.entities[6], &Entity::Text(reference.clone()));
 }

@@ -10,8 +10,8 @@ pub use crate::dos::{
     StrokeAttributes as JwkStrokeAttributes,
 };
 pub use convert::{
-    convert_jwk_document, normalize_jwk_document, JwkConversionReport, JwkDxfConversion,
-    JwkNormalizedDocument,
+    convert_jwk_document, normalize_jwk_document, normalize_jwk_document_with, JwkConversionReport,
+    JwkDxfConversion, JwkNormalizedDocument, JwkTextSizing,
 };
 pub use header::{
     is_jwk_signature, parse_jwk_header, read_jwk_header_from_file, JwkEntityCounts, JwkHeader,

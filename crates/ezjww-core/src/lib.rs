@@ -10,9 +10,9 @@ mod header_layout;
 pub mod jwc;
 pub mod jwk;
 pub use jwk::{
-    convert_jwk_document, is_jwk_signature, normalize_jwk_document, parse_jwk_document,
-    parse_jwk_header, read_jwk_document_from_file, read_jwk_header_from_file, JwkDocument,
-    JwkDxfConversion, JwkError, JwkHeader,
+    convert_jwk_document, is_jwk_signature, normalize_jwk_document, normalize_jwk_document_with,
+    parse_jwk_document, parse_jwk_header, read_jwk_document_from_file, read_jwk_header_from_file,
+    JwkDocument, JwkDxfConversion, JwkError, JwkHeader, JwkTextSizing,
 };
 pub mod jws;
 pub use jws::{

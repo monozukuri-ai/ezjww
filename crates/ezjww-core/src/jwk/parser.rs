@@ -1,5 +1,5 @@
 use super::{
-    header::{ARC_SIZE, LINE_SIZE, POINT_SIZE, TEXT_SIZE},
+    header::{csv_padding_offset, ARC_SIZE, LINE_SIZE, POINT_SIZE, TEXT_SIZE},
     parse_jwk_header, JwkDocument, JwkEntity, JwkEntityData, JwkEntitySource, JwkError,
     JwkLayerAddress, JwkSection, JwkStrokeAttributes, JWK_MAX_FILE_SIZE, JWK_MAX_TEXT_BYTES,
 };
@@ -223,6 +223,14 @@ pub fn parse_jwk_document(data: &[u8]) -> Result<JwkDocument, JwkError> {
         Vec::with_capacity(counts.lines + counts.arcs + counts.points + counts.texts);
     let mut diagnostics = Vec::new();
     let mut notes = UnverifiedCollector::new();
+    if let Some(offset) = csv_padding_offset(&header.raw_bytes) {
+        notes.note(
+            JWK_ATTRIBUTE_UNVERIFIED,
+            "header.csv_terminator",
+            offset,
+            "space",
+        );
+    }
     for row in records(data, layout.lines, LINE_SIZE) {
         entities.push(row.entity(JwkEntityData::Line {
             start: row.xy(0)?,

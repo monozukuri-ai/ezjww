@@ -39,7 +39,7 @@ if (cad.format === "jwk") {
 | Detect and read any supported format | `read_cad_document` | `readCadDocument` | `parse_cad_document` |
 
 Rust also exposes `read_jwk_header_from_file`, `read_jwk_document_from_file`,
-`normalize_jwk_document` and `convert_jwk_document`. The shared reader returns
+`normalize_jwk_document`, `normalize_jwk_document_with` and `convert_jwk_document`. The shared reader returns
 `CadDocument::Jwk` in Rust and the tag `format = "jwk"` in Python and TypeScript.
 Use the tag to select header fields. The JWK header has no known version field,
 so `source_version` is `None` in Python and `null` in TypeScript.
@@ -71,6 +71,15 @@ no effect on geometry. `jwc_coordinates` and `jwcCoordinates` apply only to JWC.
   from the stored endpoints divided by the scale. `^u` and `^d` affect estimated
   width, but the output keeps the controls literally. The reader cannot recover
   characters already replaced when the symbol was saved.
+- A symbol registered with other text settings, or at another scale than the
+  one saved in its header, stores a baseline the reference presets do not span.
+  Its text is then far smaller or larger than the geometry around it. In Rust,
+  `normalize_jwk_document_with(&doc, JwkTextSizing::StoredBaseline)` keeps the
+  preset where its width is within 0.01 mm plus 0.5 % of the stored baseline
+  length. Otherwise it scales the cell and the spacing of the preset by one
+  factor so that the text ends at the stored end.
+  `texts_sized_from_baseline` counts those texts. `normalize_jwk_document`,
+  DXF conversion, Python and TypeScript use the reference presets.
 - `^@BM` image references remain in the source text. Conversion skips the
   placement and reports `IMAGE_REFERENCE` without opening the referenced path.
   Empty text is also omitted.
@@ -93,7 +102,11 @@ A signature check tests the first 12 bytes. A header read validates two
 200-byte lines ending in LF and computes bounded offsets for the body. The
 first line starts with `jw_cad(c)sym`, 27 dots and a NUL. Bytes 40–103 are
 opaque. The second line carries nine comma-separated fields followed by a NUL
-and space padding. Its fields give the four record counts in the order below,
+and space padding. A line whose fields are followed directly by the space
+padding is read the same way; a document read reports it as
+`JWK_ATTRIBUTE_UNVERIFIED` with the field `header.csv_terminator`, because
+that form has not been compared with a Jw_cad conversion. Its fields give the
+four record counts in the order below,
 three preview values, the string pool length in bytes and the positive scale
 denominator. `header.raw_bytes` retains all 400 bytes. Only a document read
 validates the body.

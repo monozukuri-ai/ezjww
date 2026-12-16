@@ -73,6 +73,34 @@ fn layout(counts: JwkEntityCounts, pool_bytes: usize) -> Result<JwkLayout, JwkEr
     Ok(layout)
 }
 
+/// Length of the CSV in the second header line. The fields end at a NUL
+/// followed by space padding, or at the space padding itself.
+fn csv_end(csv: &[u8]) -> Result<usize, JwkError> {
+    let (fields, padding) = match csv.iter().position(|&b| b == 0) {
+        Some(nul) => (&csv[..nul], nul + 1),
+        None => (csv, csv.len()),
+    };
+    if csv[padding..].iter().any(|&b| b != b' ') {
+        return Err(JwkError::unsupported(
+            200 + padding,
+            "unexpected CSV padding",
+        ));
+    }
+    let end = fields.len() - fields.iter().rev().take_while(|&&b| b == b' ').count();
+    if end == csv.len() {
+        return Err(JwkError::invalid(200, "missing CSV terminator"));
+    }
+    Ok(end)
+}
+
+/// File offset of the space that ends the CSV of a validated header, when no
+/// NUL directly follows its last field.
+pub(super) fn csv_padding_offset(header: &[u8]) -> Option<usize> {
+    let csv = &header[200..399];
+    let end = csv_end(csv).ok()?;
+    (csv[end] != 0).then_some(200 + end)
+}
+
 /// Validate the two 200-byte header lines and compute bounded section ranges.
 /// Only document reads require the corresponding body and validate its contents.
 pub fn parse_jwk_header(data: &[u8]) -> Result<JwkHeader, JwkError> {
@@ -94,13 +122,7 @@ pub fn parse_jwk_header(data: &[u8]) -> Result<JwkHeader, JwkError> {
         }
     }
     let csv = &bytes[200..399];
-    let end = csv
-        .iter()
-        .position(|&b| b == 0)
-        .ok_or_else(|| JwkError::invalid(200, "missing CSV terminator"))?;
-    if csv[end + 1..].iter().any(|&b| b != b' ') {
-        return Err(JwkError::unsupported(201 + end, "unexpected CSV padding"));
-    }
+    let end = csv_end(csv)?;
     let csv = std::str::from_utf8(&csv[..end])
         .map_err(|e| JwkError::invalid(200 + e.valid_up_to(), "invalid header CSV"))?;
     let mut fields = csv.split(',');

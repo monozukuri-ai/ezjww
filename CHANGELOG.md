@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+- JWK reading accepts a header whose nine fields are followed directly by the
+  space padding of the line, without a NUL. Symbols written by other programs
+  than Jw_cad use this form, and the reader rejected them with `missing CSV
+  terminator`. A document read reports `JWK_ATTRIBUTE_UNVERIFIED` with the
+  field `header.csv_terminator`: the form has not been compared with a Jw_cad
+  conversion. A NUL after some of the padding is accepted as well. (0.8.1.)
+- Rust: `normalize_jwk_document_with(&doc, JwkTextSizing::StoredBaseline)`
+  sizes JWK text from its stored baseline. A text keeps its reference preset
+  where the preset spans the baseline (within 0.01 mm plus 0.5 % of its
+  length). Otherwise the cell and spacing of the preset are scaled by one
+  factor so that the text ends at the stored end, and
+  `JwkNormalizedDocument::texts_sized_from_baseline` counts it. Symbols saved
+  with other text settings, or with a header scale that differs from the one
+  they were drawn at, are legible this way. `normalize_jwk_document`, DXF
+  conversion, Python and TypeScript keep the reference presets. (0.8.1.)
+
 - Read Jw_cad DOS registered symbols (`.jwk`) in Rust, Python, TypeScript,
   the CLI and the browser example. The source reader preserves local model
   coordinates and CP932 bytes. Standalone views and DXF use paper millimeters.

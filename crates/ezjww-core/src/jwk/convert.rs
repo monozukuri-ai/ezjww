@@ -23,10 +23,33 @@ pub struct JwkConversionReport {
     pub diagnostics: Vec<Diagnostic>,
 }
 
+/// How a standalone view sizes text. A symbol stores a baseline and a preset
+/// number for each text, never the cell size of that preset.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[non_exhaustive]
+pub enum JwkTextSizing {
+    /// The Jw_cad 10.02.1 reference presets, as its batch conversion writes them.
+    #[default]
+    ReferencePresets,
+    /// The reference preset where it spans the stored baseline. Otherwise the
+    /// cell and spacing of that preset are scaled so that the text ends at the
+    /// stored end.
+    StoredBaseline,
+}
+
+/// A reference width within this distance of the stored baseline length keeps
+/// the preset: 0.01 mm plus 0.5 % of the length, in paper millimetres.
+fn spans_stored_baseline(reference: f64, stored: f64) -> bool {
+    (reference - stored).abs() <= 0.01 + stored * 0.005
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct JwkNormalizedDocument {
     pub entities: Vec<Entity>,
     pub report: JwkConversionReport,
+    /// Texts whose cell was scaled to the stored baseline. Zero with
+    /// [`JwkTextSizing::ReferencePresets`].
+    pub texts_sized_from_baseline: usize,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -144,7 +167,16 @@ fn text_width(content: &str, size: f64, spacing: f64) -> (f64, bool) {
 
 /// Project local model coordinates to paper millimetres once, without a
 /// drawing centre, insertion translation or per-layer scale adjustment.
+/// Text uses [`JwkTextSizing::ReferencePresets`].
 pub fn normalize_jwk_document(doc: &JwkDocument) -> Result<JwkNormalizedDocument, JwkError> {
+    normalize_jwk_document_with(doc, JwkTextSizing::ReferencePresets)
+}
+
+/// [`normalize_jwk_document`] with a choice of text sizing.
+pub fn normalize_jwk_document_with(
+    doc: &JwkDocument,
+    text_sizing: JwkTextSizing,
+) -> Result<JwkNormalizedDocument, JwkError> {
     if doc.entities.len() > JWK_MAX_ENTITIES {
         return Err(JwkError::limit(200, "entity count"));
     }
@@ -172,6 +204,7 @@ pub fn normalize_jwk_document(doc: &JwkDocument) -> Result<JwkNormalizedDocument
         diagnostics: doc.diagnostics.clone(),
     };
     let mut groups = CurveGroups::default();
+    let mut texts_sized_from_baseline = 0;
     for (index, record) in doc.entities.iter().enumerate() {
         let offset = record.source.spans.first().map_or(0, |s| s.byte_offset);
         let xy = |point: &Coord2D| {
@@ -282,11 +315,28 @@ pub fn normalize_jwk_document(doc: &JwkDocument) -> Result<JwkNormalizedDocument
                 } else {
                     1
                 };
-                let (size, spacing, color) = TEXT_PRESETS[usize::from(preset - 1)];
+                let (mut size, mut spacing, color) = TEXT_PRESETS[usize::from(preset - 1)];
                 let (width, markup) = text_width(content, size, spacing);
                 report.text_markup_count += usize::from(markup);
-                let end_x = a.x + width * direction.cos();
-                let end_y = a.y + width * direction.sin();
+                let stored = (b.x - a.x).hypot(b.y - a.y);
+                let fit = text_sizing == JwkTextSizing::StoredBaseline
+                    && stored > 0.
+                    && width > 0.
+                    && !spans_stored_baseline(width, stored);
+                let (end_x, end_y) = if fit {
+                    // One factor for the cell and the spacing keeps the
+                    // proportions of the preset.
+                    let factor = stored / width;
+                    size *= factor;
+                    spacing *= factor;
+                    if !size.is_finite() || size <= 0. {
+                        return Err(JwkError::invalid(offset, "invalid text baseline"));
+                    }
+                    texts_sized_from_baseline += 1;
+                    (b.x, b.y)
+                } else {
+                    (a.x + width * direction.cos(), a.y + width * direction.sin())
+                };
                 let delta = (b.x - end_x).abs().max((b.y - end_y).abs());
                 if !delta.is_finite() {
                     return Err(JwkError::invalid(offset, "invalid text endpoint"));
@@ -315,7 +365,11 @@ pub fn normalize_jwk_document(doc: &JwkDocument) -> Result<JwkNormalizedDocument
         report.source_entity_indices.push(index);
         entities.push(entity);
     }
-    Ok(JwkNormalizedDocument { entities, report })
+    Ok(JwkNormalizedDocument {
+        entities,
+        report,
+        texts_sized_from_baseline,
+    })
 }
 
 pub fn convert_jwk_document(
