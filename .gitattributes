@@ -10,3 +10,5 @@ scripts/jwc/verify_fixtures.py -text
 scripts/jwc/verify_followup.py -text
 scripts/jwc/make_inputs.py -text
 jww_samples/writer/**/*.dxf -diff
+jwk_samples/native/*.jwk -text -diff
+jwk_samples/converted/*.jws -text -diff

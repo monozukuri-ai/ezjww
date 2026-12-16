@@ -18,38 +18,10 @@ pub enum JwcDocumentProfile {
     Fixed2389BasicV1,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-pub struct JwcLayerAddress {
-    pub group: u8,
-    pub layer: u8,
-}
-
-impl JwcLayerAddress {
-    pub(super) fn from_packed(value: u8) -> Self {
-        Self {
-            group: value >> 4,
-            layer: value & 15,
-        }
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct JwcEntitySource {
-    /// Absolute source spans. Temporary points have separate X/Y/layer spans;
-    /// other records have one fixed span. Text strings have their own span.
-    pub spans: Vec<JwcSection>,
-    /// Concatenation of these spans, not a copy of the entire input file.
-    pub raw_bytes: Vec<u8>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-pub struct JwcStrokeAttributes {
-    pub pen_style: u8,
-    pub pen_color: u8,
-    pub layer: JwcLayerAddress,
-    /// Source markers retained without inventing JWW curve-group identifiers.
-    pub flags_raw: u16,
-}
+pub use crate::dos::{
+    EntitySource as JwcEntitySource, LayerAddress as JwcLayerAddress,
+    StrokeAttributes as JwcStrokeAttributes,
+};
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(tag = "type", rename_all = "snake_case")]

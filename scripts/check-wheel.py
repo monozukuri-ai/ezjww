@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Install a wheel in a fresh external venv and check its JWW/JWC/JWS API and CLI."""
+"""Install a wheel in a fresh external venv and check its JWW/JWC/JWS/JWK API and CLI."""
 
 import argparse
 import hashlib
@@ -56,9 +56,10 @@ def inspect_wheel(wheel, expected_version=None):
 
 def probe(work):
     # This function runs from a copied script, using only the installed wheel.
+    from importlib.metadata import version
+
     import ezjww
     from ezjww import _core
-    from importlib.metadata import version
 
     prefix = Path(sys.prefix).resolve()
     for module in (ezjww, _core):
@@ -73,6 +74,17 @@ def probe(work):
     assert symbol.source_document["entities"][2]["content"] == "日本語𠮷ｶﾅ ABC"
     assert symbol.bbox() is not None
     assert symbol.to_dxf()["jws_conversion_report"]["coordinate_space"] == "paper_millimeters"
+    assert "AC1024" in symbol.to_dxf_string(target_version="AC1024")
+    jwk = str(work / "symbol.jwk")
+    assert ezjww.is_jwk_file(jwk) and ezjww.detect_file_format(jwk) == "jwk"
+    original = ezjww.read_jwk_document(jwk)
+    assert original["header"] == ezjww.read_jwk_header(jwk)
+    assert original["entities"][6]["content"] == "配管A12"
+    assert original["entities"][0]["end"]["x"] == 1500
+    symbol = ezjww.readfile(jwk)
+    assert symbol.source_format == "jwk" and symbol.source_document == original
+    assert symbol.modelspace().query("LINE")[0]["x2"] == 30
+    assert symbol.to_dxf()["jwk_conversion_report"]["scale_denominator"] == 50
     assert "AC1024" in symbol.to_dxf_string(target_version="AC1024")
     source = str(work / "q032.jwc")
     jww = str(work / "Test1.jww")
@@ -282,6 +294,7 @@ def probe(work):
             "extended entities, COLORREF allocation and bounded reader conversion",
             "Japanese JWC",
             "Unicode JWS header/source/Drawing/DXF APIs",
+            "CP932 JWK header/source/Drawing/scaled DXF APIs",
             "both coordinate spaces",
             "ellipse",
             "DXF AC1024",
@@ -355,6 +368,7 @@ def main():
         shutil.copyfile(ROOT / "jww_samples/writer/basic/basic.jww", work / "basic.jww")
         script = work / "probe.py"
         shutil.copyfile(ROOT / "jws_samples/native/unicode_v700.jws", work / "symbol.jws")
+        shutil.copyfile(ROOT / "jwk_samples/native/m50.jwk", work / "symbol.jwk")
         shutil.copyfile(__file__, script)
         local_report = work / "validation.json"
         run(
@@ -382,7 +396,7 @@ def main():
     args.report.write_text(
         json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
-    print("Installed wheel JWW/JWC/JWS API and CLI smoke passed.")
+    print("Installed wheel JWW/JWC/JWS/JWK API and CLI smoke passed.")
 
 
 if __name__ == "__main__":

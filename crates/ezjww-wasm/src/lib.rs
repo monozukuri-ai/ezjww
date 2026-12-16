@@ -81,6 +81,27 @@ fn convert_jws(
     ezjww_core::convert_jws_document(&doc, options).map_err(|e| js_error(&e.to_string()))
 }
 
+#[wasm_bindgen(js_name = isJwkFile)]
+pub fn is_jwk_file(data: &[u8]) -> bool {
+    ezjww_core::is_jwk_signature(data)
+}
+#[wasm_bindgen(js_name = readJwkHeader)]
+pub fn read_jwk_header(data: &[u8]) -> Result<JsValue, JsValue> {
+    to_js_value(&ezjww_core::parse_jwk_header(data).map_err(|e| js_error(&e.to_string()))?)
+}
+#[wasm_bindgen(js_name = readJwkDocument)]
+pub fn read_jwk_document(data: &[u8]) -> Result<JsValue, JsValue> {
+    let doc = ezjww_core::parse_jwk_document(data).map_err(|e| js_error(&e.to_string()))?;
+    to_js_value(&ezjww_core::schema::jwk_document_to_dto(&doc))
+}
+fn convert_jwk(
+    data: &[u8],
+    options: ConvertOptions,
+) -> Result<ezjww_core::JwkDxfConversion, JsValue> {
+    let doc = ezjww_core::parse_jwk_document(data).map_err(|e| js_error(&e.to_string()))?;
+    ezjww_core::convert_jwk_document(&doc, options).map_err(|e| js_error(&e.to_string()))
+}
+
 #[wasm_bindgen(js_name = detectFileFormat)]
 pub fn detect_file_format(data: &[u8]) -> Result<JsValue, JsValue> {
     to_js_value(&ezjww_core::detect_format(data))
@@ -124,6 +145,9 @@ pub fn read_dxf_document(
     if is_jws_file(data) {
         return to_js_value(&convert_jws(data, options)?);
     }
+    if is_jwk_file(data) {
+        return to_js_value(&convert_jwk(data, options)?);
+    }
     let document = parse_document(data).map_err(to_js_error)?;
     let dxf_document = convert_document_with_options(&document, options);
     to_js_value(&dxf_document)
@@ -159,6 +183,9 @@ pub fn read_dxf_string(
     }
     if is_jws_file(data) {
         return Ok(convert_jws(data, options)?.to_dxf_string(target));
+    }
+    if is_jwk_file(data) {
+        return Ok(convert_jwk(data, options)?.to_dxf_string(target));
     }
     let document = parse_document(data).map_err(to_js_error)?;
     let dxf_document = convert_document_with_options(&document, options);

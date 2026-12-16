@@ -1,7 +1,8 @@
-# JWW and JWC API reference
+# Drawing and registered symbol readers
 
 Use the common readers to detect the input format automatically. JWC reads are
-limited to the [supported binary profile](JWC_FORMAT.md).
+limited to the [supported binary profiles](JWC_FORMAT.md). See the symbol
+guides for the coordinate conventions of [JWK](JWK_FORMAT.md) and [JWS](JWS_FORMAT.md).
 
 ## Choose a reader
 
@@ -18,11 +19,14 @@ buffer views retain their byte offset and length.
 | Check the JWC signature | `is_jwc_file` | `isJwcFile` |
 | Read a JWC header | `read_jwc_header` | `readJwcHeader` |
 | Read a JWC source document | `read_jwc_document` | `readJwcDocument` |
-| Read either source document | `read_cad_document` | `readCadDocument` |
-| Convert either format to DXF data | `read_dxf_document` | `readDxfDocument` |
-| Convert either format to DXF text | `read_dxf_string` | `readDxfString` |
+| Check a JWK or JWS signature | `is_jwk_file`, `is_jws_file` | `isJwkFile`, `isJwsFile` |
+| Read a JWK or JWS header | `read_jwk_header`, `read_jws_header` | `readJwkHeader`, `readJwsHeader` |
+| Read a JWK or JWS source document | `read_jwk_document`, `read_jws_document` | `readJwkDocument`, `readJwsDocument` |
+| Read any supported source document | `read_cad_document` | `readCadDocument` |
+| Convert any supported format to DXF data | `read_dxf_document` | `readDxfDocument` |
+| Convert any supported format to DXF text | `read_dxf_string` | `readDxfString` |
 
-Detection returns `"jww"`, `"jwc"`, or `None`/`null` based on file contents.
+Detection returns `"jww"`, `"jwc"`, `"jwk"`, `"jws"` or `None`/`null` based on file contents.
 Signature checks are case-sensitive and do not validate the remaining structure.
 A JWC header read requires the complete file because it checks record boundaries
 and metadata after the entity records. A successful header read does not validate
@@ -34,10 +38,10 @@ The common source document is a discriminated result:
 import ezjww
 
 cad = ezjww.read_cad_document("drawing.jwc")
-if cad["format"] == "jwc":
+if cad["format"] in {"jwc", "jwk"}:
     print(cad["document"]["header"]["source_version"])  # currently None
 else:
-    print(cad["document"]["header"]["version"])         # JWW integer version
+    print(cad["document"]["header"]["version"])         # JWW or JWS integer version
 ```
 
 Its `document` is the same payload returned by the corresponding format-specific
@@ -96,10 +100,10 @@ model.plot(save_path="drawing.pdf")  # requires ezjww[plot]
 `readfile` and `Drawing.from_file` also accept `pathlib.Path`. Choose JWC
 coordinates when creating the Drawing: `paper_millimeters` is the default;
 `model_millimeters` applies each entity's own layer-group scale once. This option
-does not change JWW conversion.
+applies only to JWC. Standalone JWK and JWS views use paper millimeters.
 
 `source_document` and `header` expose the original format's data. The existing
-`jww_document` property returns that source document for JWW and `None` for JWC.
+`jww_document` property returns that source document for JWW and `None` for other formats.
 An empty DXF view from `ezjww.new_dxf()` has no source format, source document,
 or header. `ezjww.new()` now creates a writable native JWW; see [JWW writing](JWW_WRITE.md).
 Use `save_dxf()` to export file-backed drawings. Native JWW `saveas()` is available
@@ -108,7 +112,7 @@ When constructing a Drawing manually, supply `source_document` and `source_forma
 together; they cannot be combined with `jww_document`.
 
 The module functions `audit`, `bbox`, `stats`, `report`, `to_dxf_string`, and
-`plot_jww` also accept supported JWC input and `jwc_coordinates=`. The existing
+`plot_jww` also accept supported JWC, JWS and JWK files. The existing
 name `plot_jww` is retained for compatibility. Low-level DXF readers and writers
 accept the same coordinate option as a keyword-only argument.
 
@@ -162,6 +166,8 @@ const bytes = readFileSync("drawing.jwc");
 const cad = readCadDocument(bytes);
 if (cad.format === "jwc") {
   console.log(cad.document.header.paper, cad.document.header.source_version);
+} else if (cad.format === "jwk") {
+  console.log(cad.document.header.scale_denominator);
 } else {
   console.log(cad.document.header.version);
 }
@@ -217,7 +223,7 @@ ezjww plot drawing.jwc -o drawing.pdf
 ```
 
 `info --json` returns the JWC source document with `source_format="jwc"`;
-JWW retains its existing JSON shape. Directory conversion finds `.jww` and `.jwc`
+JWW retains its existing JSON shape. Directory conversion finds `.jww`, `.jwc`, `.jws` and `.jwk`
 case-insensitively and preserves subdirectories. Output-name collisions, including
 case-only collisions, fail with exit code 2 before any output is created.
 

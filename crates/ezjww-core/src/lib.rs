@@ -1,5 +1,6 @@
 pub mod base64;
 pub mod diagnostics;
+mod dos;
 pub mod dxf;
 mod dxf_fonts;
 pub mod error;
@@ -7,6 +8,12 @@ pub mod format;
 pub mod header;
 mod header_layout;
 pub mod jwc;
+pub mod jwk;
+pub use jwk::{
+    convert_jwk_document, is_jwk_signature, normalize_jwk_document, parse_jwk_document,
+    parse_jwk_header, read_jwk_document_from_file, read_jwk_header_from_file, JwkDocument,
+    JwkDxfConversion, JwkError, JwkHeader,
+};
 pub mod jws;
 pub use jws::{
     convert_jws_document, is_jws_signature, parse_jws_document, parse_jws_header,

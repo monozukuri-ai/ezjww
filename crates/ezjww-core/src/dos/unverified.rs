@@ -15,8 +15,8 @@ use crate::diagnostics::{
 const MAX_VALUES: usize = 8;
 
 /// Internal aggregation key for fixed-width name slots that carry no NUL terminator.
-/// It is not a public issue code: like every key outside the dedicated list below it is emitted as `JWC_ATTRIBUTE_UNVERIFIED`.
-pub(super) const UNTERMINATED_NAME_SLOT: &str = "jwc.name_slot.unterminated";
+/// Reported to callers as `JWC_ATTRIBUTE_UNVERIFIED`.
+pub(crate) const UNTERMINATED_NAME_SLOT: &str = "jwc.name_slot.unterminated";
 
 struct Entry {
     first_offset: usize,
@@ -25,7 +25,7 @@ struct Entry {
 }
 
 #[derive(Default)]
-pub(super) struct UnverifiedCollector {
+pub(crate) struct UnverifiedCollector {
     entries: BTreeMap<(&'static str, String), Entry>,
     order: Vec<(&'static str, String)>,
 }
@@ -145,20 +145,11 @@ impl UnverifiedCollector {
                     ),
                 ),
             };
-            diagnostics.push(Diagnostic::jwc_unverified(
-                if matches!(
-                    code,
-                    JWC_HEADER_SETTINGS_UNVERIFIED
-                        | JWC_CURVE_MARKERS_UNVERIFIED
-                        | JWC_GROUP_SCALE_DEFAULTED
-                        | JWC_WRITE_SCALE_MISMATCH
-                        | JWC_ARC_ANGLE_NORMALIZED
-                        | JWC_ELLIPSE_AXES_SWAPPED
-                        | JWC_LINE_STYLE_DEFAULTED
-                ) {
-                    code
-                } else {
+            diagnostics.push(Diagnostic::unverified(
+                if code == UNTERMINATED_NAME_SLOT {
                     JWC_ATTRIBUTE_UNVERIFIED
+                } else {
+                    code
                 },
                 severity,
                 action,

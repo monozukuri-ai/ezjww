@@ -1,7 +1,5 @@
 //! Checked JWC reads; deliberately independent of MFC CString and JwwError.
 
-use encoding_rs::SHIFT_JIS;
-
 use super::error::JwcError;
 use super::header::JwcName;
 use super::unverified::{UnverifiedCollector, UNTERMINATED_NAME_SLOT};
@@ -87,15 +85,6 @@ impl<'a> Reader<'a> {
     ) -> Result<String, JwcError> {
         // JWC strings must not switch to UTF-8/UTF-16 on BOM-like bytes.
         let raw = self.bytes(offset, length, field)?;
-        let (decoded, had_errors) = SHIFT_JIS.decode_without_bom_handling(raw);
-        if had_errors {
-            diagnostics.push(Diagnostic::cp932_replaced(
-                field,
-                offset,
-                length,
-                decoded.matches(char::REPLACEMENT_CHARACTER).count(),
-            ));
-        }
-        Ok(decoded.into_owned())
+        Ok(crate::dos::cp932(raw, offset, field, diagnostics))
     }
 }

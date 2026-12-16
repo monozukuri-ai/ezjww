@@ -11,6 +11,7 @@ pub enum CadFormat {
     Jww,
     Jwc,
     Jws,
+    Jwk,
 }
 
 /// Detect a format family from bytes. A match can still be truncated or use an
@@ -22,6 +23,8 @@ pub fn detect_format(data: &[u8]) -> Option<CadFormat> {
         Some(CadFormat::Jwc)
     } else if crate::is_jws_signature(data) {
         Some(CadFormat::Jws)
+    } else if crate::is_jwk_signature(data) {
+        Some(CadFormat::Jwk)
     } else {
         None
     }

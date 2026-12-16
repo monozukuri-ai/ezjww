@@ -13,7 +13,8 @@ pub mod model;
 pub mod normalize;
 pub mod parser;
 mod reader;
-mod unverified;
+
+use crate::dos::unverified;
 
 pub use convert::{
     convert_jwc_document, read_jwc_dxf_from_file, JwcConvertOptions, JwcDxfConversion,

@@ -11,8 +11,8 @@ every JWC generation.
 | `fixed2389_u16scale_v1` | `fixed2389_basic_v1` | `.` | 2,389 bytes | `u16 × 16` at offset 1797; every later header offset is 32 bytes earlier |
 
 The source version is unknown and returned as `source_version=None` in Python
-or `null` in TypeScript. JWC writing, JWK/JWS files, and `JWC_TEMP` text files
-are not supported.
+or `null` in TypeScript. JWC writing and `JWC_TEMP` text files are unsupported.
+Registered symbols have separate [JWK](JWK_FORMAT.md) and [JWS](JWS_FORMAT.md) readers.
 
 ## Detection and validation
 

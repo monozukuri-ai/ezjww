@@ -32,6 +32,8 @@ class DiagnosticsCatalogTests(unittest.TestCase):
             "JWC_ARC_ANGLE_NORMALIZED",
             "JWC_ELLIPSE_AXES_SWAPPED",
             "JWC_LINE_STYLE_DEFAULTED",
+            "JWK_ATTRIBUTE_UNVERIFIED",
+            "JWK_TRAILING_DATA",
             "JWS_SCHEMA_VERSION_USED",
         }
 

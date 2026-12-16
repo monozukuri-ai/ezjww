@@ -1,13 +1,12 @@
 # ezjww for TypeScript
 
-Read JWW/JWS and supported JWC drawings, create new JWW drawings, and export DXF
-with a Rust parser compiled to WebAssembly.
+Read JWW and supported JWC drawings, inspect JWS and JWK registered symbols,
+create JWW drawings and export DXF using Rust compiled to WebAssembly.
 
-This checkout prepares **0.5.0**, adding SXF color/line tables, solids, ellipses,
-dimensions, blocks and convenience APIs to the writer introduced in 0.4.0.
-Build from source until 0.5.0 is published.
-
-JWS reading is available in this source checkout. See the [JWS guide](https://github.com/monozukuri-ai/ezjww/blob/main/docs/JWS_FORMAT.md) for supported versions, coordinates and image limits.
+Build this checkout to read [JWK symbols](https://github.com/monozukuri-ai/ezjww/blob/main/docs/JWK_FORMAT.md).
+Source coordinates use local model millimeters. DXF uses paper millimeters at
+the saved scale. [JWS symbols](https://github.com/monozukuri-ai/ezjww/blob/main/docs/JWS_FORMAT.md)
+store paper coordinates directly.
 
 ## Installation
 
@@ -37,12 +36,14 @@ its default initializer before calling a reader or writer. The example's
 import { readFileSync, writeFileSync } from "node:fs";
 import { detectFileFormat, readCadDocument, readDxfDocument, readDxfString } from "ezjww";
 
-const data = readFileSync("drawing.jwc"); // also accepts JWW and JWS
-console.log(detectFileFormat(data));     // "jww", "jwc", "jws", or null
+const data = readFileSync("drawing.jwc"); // also accepts JWW, JWS and JWK
+console.log(detectFileFormat(data));     // "jww", "jwc", "jws", "jwk", or null
 
 const cad = readCadDocument(data);
 if (cad.format === "jwc") {
   console.log(cad.document.header.paper, cad.document.header.source_version);
+} else if (cad.format === "jwk") {
+  console.log(cad.document.header.scale_denominator);
 } else {
   console.log(cad.document.header.version);
 }
@@ -62,17 +63,19 @@ A matching signature does not validate the complete file.
 
 | Purpose | API |
 | --- | --- |
-| Detect either format | `detectFileFormat` |
-| Read either source document | `readCadDocument` |
+| Detect the format | `detectFileFormat` |
+| Read any supported source document | `readCadDocument` |
 | Read JWW only | `isJwwFile`, `readHeader`, `readDocument` |
 | Read JWC only | `isJwcFile`, `readJwcHeader`, `readJwcDocument` |
-| Convert either format | `readDxfDocument`, `readDxfString` (`toDxfString` alias) |
+| Read JWK only | `isJwkFile`, `readJwkHeader`, `readJwkDocument` |
+| Read JWS only | `isJwsFile`, `readJwsHeader`, `readJwsDocument` |
+| Convert to DXF | `readDxfDocument`, `readDxfString` (`toDxfString` alias) |
 | Create a new JWW | `newJwwDocument`, `toJwwBytes` |
 
 `DxfOptions` accepts `targetVersion` (`"AC1015"` by default or `"AC1024"`) for
 string output, `explodeInserts` (default `false`), `maxBlockNesting` (default `32`,
 minimum `1`), and `jwcCoordinates` (`"paper_millimeters"` by default or
-`"model_millimeters"`). The JWC coordinate option does not change JWW conversion.
+`"model_millimeters"`). The coordinate option applies only to JWC.
 
 ## Create a JWW drawing
 

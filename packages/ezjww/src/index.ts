@@ -256,7 +256,8 @@ export interface DecodeDiagnostic {
     | TruncationDiagnosticDetails
     | BlockListDiagnosticDetails
     | UnverifiedDiagnosticDetails
-    | ImageListDiagnosticDetails;
+    | ImageListDiagnosticDetails
+    | JwkSection;
 }
 
 export interface JwwDocument {
@@ -463,6 +464,7 @@ export interface DxfDocument {
   unsupported_entities: string[];
   jwc_conversion_report?: JwcConversionReport;
   jws_conversion_report?: JwsConversionReport;
+  jwk_conversion_report?: JwkConversionReport;
   text_width_factors?: number[];
 }
 
@@ -470,6 +472,7 @@ export interface DxfOptions {
   explodeInserts?: boolean;
   maxBlockNesting?: number;
   textEmScale?: number;
+  /** Applies only to JWC drawings. JWK symbols always use paper millimeters. */
   jwcCoordinates?: JwcCoordinateSpace;
   targetVersion?: "AC1015" | "AC1024";
 }
@@ -504,8 +507,8 @@ export function isJwcFile(input: CadInput): boolean {
   return wasm.isJwcFile(toUint8Array(input));
 }
 
-export function detectFileFormat(input: CadInput): "jww" | "jwc" | "jws" | null {
-  return wasm.detectFileFormat(toUint8Array(input)) as "jww" | "jwc" | "jws" | null;
+export function detectFileFormat(input: CadInput): CadDocument["format"] | null {
+  return wasm.detectFileFormat(toUint8Array(input)) as CadDocument["format"] | null;
 }
 
 export function readJwcHeader(input: CadInput): JwcHeader {
@@ -514,6 +517,18 @@ export function readJwcHeader(input: CadInput): JwcHeader {
 
 export function readJwcDocument(input: CadInput): JwcDocument {
   return wasm.readJwcDocument(toUint8Array(input)) as JwcDocument;
+}
+
+export function isJwkFile(input: CadInput): boolean {
+  return wasm.isJwkFile(toUint8Array(input));
+}
+
+export function readJwkHeader(input: CadInput): JwkHeader {
+  return wasm.readJwkHeader(toUint8Array(input)) as JwkHeader;
+}
+
+export function readJwkDocument(input: CadInput): JwkDocument {
+  return wasm.readJwkDocument(toUint8Array(input)) as JwkDocument;
 }
 
 export function isJwsFile(input: CadInput): boolean {
@@ -551,7 +566,7 @@ export function readCadDocument(input: CadInput): CadDocument {
 }
 
 export function readDxfDocument(
-  input: JwwInput,
+  input: CadInput,
   options: DxfOptions = {},
 ): DxfDocument {
   const normalized = normalizeDxfOptions(options);
@@ -565,7 +580,7 @@ export function readDxfDocument(
 }
 
 export function readDxfString(
-  input: JwwInput,
+  input: CadInput,
   options: DxfOptions = {},
 ): string {
   const normalized = normalizeDxfOptions(options);
@@ -806,6 +821,73 @@ export interface JwcConversionReport {
   diagnostics: DecodeDiagnostic[];
 }
 
+export type JwkSection = JwcSection;
+export type JwkLayerAddress = JwcLayerAddress;
+export type JwkEntitySource = JwcEntitySource;
+export type JwkStrokeAttributes = JwcStrokeAttributes;
+export type JwkLine = JwcLine;
+export type JwkPoint = JwcPoint;
+
+export interface JwkEntityCounts {
+  lines: number;
+  arcs: number;
+  points: number;
+  texts: number;
+}
+
+export interface JwkLayout {
+  lines: JwkSection;
+  arcs: JwkSection;
+  points: JwkSection;
+  text_records: JwkSection;
+  string_pool: JwkSection;
+  declared_end: number;
+}
+
+export interface JwkHeader {
+  source_version: null;
+  counts: JwkEntityCounts;
+  preview: [number, number, number];
+  scale_denominator: number;
+  layout: JwkLayout;
+  raw_bytes: number[];
+}
+
+export interface JwkArc extends JwcArc {
+  sweep_angle_degrees: number;
+}
+
+export interface JwkText extends JwcText {
+  string_reference: number;
+  flags_raw: number;
+}
+
+export type JwkEntity = JwkLine | JwkArc | JwkPoint | JwkText;
+
+export interface JwkDocument {
+  profile_id: "fixed400_basic_v1";
+  header: JwkHeader;
+  entities: JwkEntity[];
+  entity_counts: Record<string, number>;
+  text_encoding: "cp932";
+  reference_base: number | null;
+  trailing_data: JwkSection | null;
+  diagnostics: DecodeDiagnostic[];
+}
+
+export interface JwkConversionReport {
+  coordinate_space: "paper_millimeters";
+  scale_denominator: number;
+  rendering_policy: string;
+  source_entity_indices: number[];
+  omitted_image_references: number;
+  omitted_empty_texts: number;
+  text_endpoints_adjusted: number;
+  max_text_endpoint_delta_mm: number;
+  text_markup_count: number;
+  diagnostics: DecodeDiagnostic[];
+}
+
 export interface JwwCadDocument {
   format: "jww";
   document: JwwDocument;
@@ -816,8 +898,17 @@ export interface JwcCadDocument {
   document: JwcDocument;
 }
 
-export interface JwsCadDocument { format: "jws"; document: JwsDocument; }
-export type CadDocument = JwwCadDocument | JwcCadDocument | JwsCadDocument;
+export interface JwsCadDocument {
+  format: "jws";
+  document: JwsDocument;
+}
+
+export interface JwkCadDocument {
+  format: "jwk";
+  document: JwkDocument;
+}
+
+export type CadDocument = JwwCadDocument | JwcCadDocument | JwsCadDocument | JwkCadDocument;
 
 export interface JwwWriteConversion {
   document: JwwWriteDocument | null;

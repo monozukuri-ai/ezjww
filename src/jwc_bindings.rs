@@ -71,6 +71,7 @@ pub(crate) fn detect_file_format(path: &str) -> PyResult<Option<&'static str>> {
             CadFormat::Jww => "jww",
             CadFormat::Jwc => "jwc",
             CadFormat::Jws => "jws",
+            CadFormat::Jwk => "jwk",
         }))
 }
 
@@ -99,6 +100,8 @@ fn read_cad_document(py: Python<'_>, path: &str) -> PyResult<PyObject> {
         .ok_or_else(|| PyValueError::new_err("unrecognized CAD format"))?;
     let document = if format == "jwc" {
         read_jwc_document(py, path)?
+    } else if format == "jwk" {
+        super::jwk_bindings::read_jwk_document(py, path)?
     } else if format == "jws" {
         super::jws_bindings::read_jws_document(py, path)?
     } else {
@@ -154,29 +157,15 @@ pub(crate) fn write_report(
     converted
         .write_to_file(output, target)
         .map_err(|e| PyIOError::new_err(e.to_string()))?;
-    let out = PyDict::new_bound(py);
-    out.set_item("source_format", "jwc")?;
-    out.set_item("source_profile", to_python(py, &source.profile_id)?)?;
-    out.set_item("source_version", py.None())?;
-    out.set_item("target_version", target.acad_version())?;
-    out.set_item("source_entities", source.entities.len())?;
-    out.set_item(
-        "source_entity_counts",
-        to_python(py, &source.entity_counts())?,
+    let out = super::flat_write_report(
+        py,
+        "jwc",
+        &source.profile_id,
+        &source.entity_counts(),
+        &source.diagnostics,
+        &converted.document,
+        target,
     )?;
-    out.set_item(
-        "all_source_entity_counts",
-        to_python(py, &source.entity_counts())?,
-    )?;
-    out.set_item("source_block_definitions", 0)?;
-    out.set_item("source_block_entities", 0)?;
-    out.set_item("converted_entities", converted.document.entities.len())?;
-    out.set_item("converted_block_entities", 0)?;
-    out.set_item(
-        "converted_entity_counts",
-        super::dxf_entity_counts_to_pydict(py, &converted.document)?,
-    )?;
-    out.set_item("unsupported_entity_counts", PyDict::new_bound(py))?;
     let normalized_names = source
         .header
         .layer_groups
@@ -186,20 +175,6 @@ pub(crate) fn write_report(
         .filter(|(src, dst)| !src.name.text.trim().is_empty() && src.name.text != dst.name)
         .count();
     out.set_item("normalized_layer_names", normalized_names)?;
-    out.set_item("normalized_block_names", 0)?;
-    out.set_item("diagnostics", to_python(py, &source.diagnostics)?)?;
-    out.set_item(
-        "validation",
-        to_python(
-            py,
-            &ezjww_core::BlockReferenceValidationDto {
-                total_references: 0,
-                resolved_references: 0,
-                unresolved_def_numbers: vec![],
-                has_unresolved: false,
-            },
-        )?,
-    )?;
     out.set_item("jwc_conversion_report", to_python(py, &converted.report)?)?;
     Ok(out.unbind().into())
 }

@@ -16,7 +16,7 @@ diagnostic instances with different byte offsets, fields, or entity types.
 
 | Code | Default severity | Action | Area | Emitted when |
 |---|---|---|---|---|
-| `CP932_DECODE_REPLACED` | warning | normalized | JWW/JWC parser | One or more undecodable byte sequences were replaced with U+FFFD (or, for UTF-8, an incomplete sequence at the end of a string was dropped). `details.encoding` is `cp932` for JWC strings and JWW ANSI strings, `utf-8` for the ANSI strings of a file detected as UTF-8, or `utf-16le` for JWW Unicode strings marked with MFC `FF FE FF`. |
+| `CP932_DECODE_REPLACED` | warning | normalized | JWW/JWC/JWK/JWS parser | One or more undecodable byte sequences were replaced with U+FFFD (or, for UTF-8, an incomplete sequence at the end of a string was dropped). `details.encoding` is `cp932` for JWC and JWK strings and default JWW/JWS ANSI strings, `utf-8` for the ANSI strings of a file detected as UTF-8, or `utf-16le` for JWW Unicode strings marked with MFC `FF FE FF`. |
 | `TEXT_ENCODING_DETECTED` | info | normalized | JWW/JWS parser | The ANSI strings of the file were read as UTF-8 instead of CP932: every non-ASCII ANSI string is well-formed UTF-8 and the file has at least three multi-byte sequences or one string whose CP932 reading had a replacement, C1 control or private-use character (Jw_cad under Wine with a UTF-8 locale writes such files). The document's `text_encoding` is `utf-8`; `details` carries `encoding`, `non_ascii_strings`, `utf8_sequences` and `cp932_anomalies`. A CP932 file whose few non-ASCII strings happen to be well-formed UTF-8 (e.g. only `ﾒｰ` = `D2 B0`) is not switched. Font names and SXF line type / extended color names do not count and keep CP932 unless well-formed UTF-8. |
 | `ENTITY_LIST_TRUNCATED` | error | skipped | JWW parser | The main entity list could not be read to its end (truncated upload, unknown record layout, corrupt tag). Entities parsed before the error are kept, block definitions behind the list are not read, and `details` carries `byte_offset`, `expected_entities`, `parsed_entities` and `error`. A list whose first entity already fails still raises. |
 | `BLOCK_LIST_TRUNCATED` | error | skipped | JWW parser | The block definition list could not be read to its end (truncated count or record, corrupt tag). Definitions read before the error are kept and the following image archive is not read; `details` carries `byte_offset`, `expected_blocks` (zero if the count could not be read), `parsed_blocks` and `error`. |
@@ -31,6 +31,8 @@ diagnostic instances with different byte offsets, fields, or entity types.
 | `JWC_ARC_ANGLE_NORMALIZED` | info | normalized | JWC parser | An arc record stores a start, end or tilt angle outside [0, 360) degrees, or an end exactly one full turn from the start (real files store 360 for a closed curve, sweeps past 360 for arcs crossing the origin, and negative starts). The angles were wrapped into [0, 360) and a full turn is read as a closed curve; the stored values are in `details.values`. |
 | `JWC_ELLIPSE_AXES_SWAPPED` | warning | normalized | JWC parser | An arc record stores a flatness above one, so the stored radius is the ellipse's minor axis. The document keeps the stored values; the conversion swaps the axes (radius × flatness, flatness 1 / f, tilt + 90°, parametric angles − 90°), which describes the same ellipse with a flatness of at most one. |
 | `JWC_LINE_STYLE_DEFAULTED` | warning | normalized | JWC parser | A line or arc record stores line style 0 in the low nibble, which is not a Jw_cad style number (1–9). The record keeps the value; the conversion draws it continuous (style 1). |
+| `JWK_ATTRIBUTE_UNVERIFIED` | warning | retained | JWK parser | An attribute falls outside the verified values. The record retains its raw bytes. `details` gives the field, first offset, count and sample values. |
+| `JWK_TRAILING_DATA` | warning | skipped | JWK parser | Data follows the complete declared symbol body. `details.byte_offset` and `details.byte_length` identify the skipped range. |
 | `JWS_SCHEMA_VERSION_USED` | info | normalized | JWS parser | The JWS header version is older than the MFC class schema carried by the records (Jw_cad 6 writes header 420 with schema 600). The records were read with the schema's layout; `details.values` holds the header version and the schema. |
 
 ## Structured diagnostics
@@ -62,9 +64,9 @@ field below are illustrative):
 
 `byte_offset` is a zero-based absolute file offset to the first byte of the
 affected encoded string. For JWW, this is the CString payload after its length
-prefix; for JWC it is the name or text content in its source span. `byte_length`
+prefix. For JWC and JWK it points to the start of the encoded content. `byte_length`
 is the encoded content length. The parser continues with replacement decoding,
-so the affected parsed string contains U+FFFD. JWC also retains the raw bytes.
+so the affected parsed string contains U+FFFD. JWC and JWK also retain the raw bytes.
 
 The audit result also includes aggregate fields:
 

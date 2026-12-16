@@ -11,6 +11,16 @@ const source = readFileSync(new URL("ezjww_wasm.js", wasmDir));
 const web = await import(`data:text/javascript;base64,${source.toString("base64")}`);
 web.initSync({ module: readFileSync(new URL("ezjww_wasm_bg.wasm", wasmDir)) });
 
+const symbol = readFileSync(new URL("jwk_samples/native/m50.jwk", root));
+assert.equal(web.detectFileFormat(symbol), "jwk");
+assert.equal(web.isJwkFile(symbol), true);
+const jwk = web.readJwkDocument(symbol);
+assert.deepEqual(web.readCadDocument(symbol), { format: "jwk", document: jwk });
+assert.equal(web.readJwkHeader(symbol).scale_denominator, 50);
+assert.equal(jwk.entities[6].content, "配管A12");
+assert.equal(web.readDxfDocument(symbol, false, 32).entities[0].x2, 30);
+assert.ok(web.readDxfString(symbol, false, 32).includes("AC1015"));
+
 const doc = web.newJwwDocument();
 const fixture = name => readFileSync(new URL(`jww_samples/writer/${name}.jww`, root));
 assert.deepEqual(Buffer.from(web.toJwwBytes(doc)), fixture("empty"));
@@ -31,4 +41,4 @@ assert.equal(parsed.header.palette.extended_colors[17], 0x1256AB);
 const conversion = web.toWriteDocument(parsed, false);
 assert.ok(conversion.document);
 assert.deepEqual(web.readDocument(web.toJwwBytes(conversion.document)).entities, parsed.entities);
-console.log(`Web-target WASM writer smoke passed: ${fileURLToPath(wasmDir)}`);
+console.log(`Web-target WASM symbol reader and writer smoke passed: ${fileURLToPath(wasmDir)}`);

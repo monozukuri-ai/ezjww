@@ -6,11 +6,7 @@ use super::unverified::UnverifiedCollector;
 use super::{JwcError, JWC_MAX_TEXT_BYTES, JWC_NAMES_SIZE};
 use crate::diagnostics::JWC_ATTRIBUTE_UNVERIFIED;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-pub struct JwcSection {
-    pub byte_offset: usize,
-    pub byte_length: usize,
-}
+pub use crate::dos::Section as JwcSection;
 
 /// Verified framing only. These spans do not certify geometry or attributes.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]

@@ -67,7 +67,7 @@ app.innerHTML = `
       <button id="create-button" class="tool-button" type="button">JWW作成例</button>
       <button id="download-jww-button" class="tool-button" type="button" disabled>生成JWW保存</button>
       <label class="file-button">
-        <input id="file-input" type="file" accept=".jww,.jwc,.jws,application/octet-stream" />
+        <input id="file-input" type="file" accept=".jww,.jwc,.jws,.jwk,application/octet-stream" />
         ファイル選択
       </label>
     </div>
@@ -76,7 +76,7 @@ app.innerHTML = `
   <main class="shell">
     <section class="left-pane">
       <div id="dropzone" class="dropzone" tabindex="0">
-        <div class="drop-title">JWW/JWC/JWSファイルをドロップ</div>
+        <div class="drop-title">JWW/JWC/JWS/JWKファイルをドロップ</div>
         <div id="status-line" class="drop-status">未読込</div>
       </div>
 
@@ -273,7 +273,7 @@ async function parseBytes(input: CurrentInput): Promise<void> {
     await ensureWasm();
     const started = performance.now();
     if (!detectFileFormat(input.bytes)) {
-      throw new Error("JWW/JWC/JWSシグネチャを確認できません");
+      throw new Error("JWW/JWC/JWS/JWKシグネチャを確認できません");
     }
 
     const cad = readCadDocument(input.bytes) as CadDocument;
@@ -313,6 +313,7 @@ function render(): void {
   downloadButton.disabled = !parsedState;
   downloadJwwButton.disabled = !parsedState?.generatedJww;
   coordinateSelect.disabled = parsedState?.cad.format !== "jwc";
+  explodeToggle.disabled = parsedState?.cad.format === "jwk";
   renderPreview(parsedState);
   renderDetail(parsedState);
 }
@@ -329,8 +330,10 @@ function renderMetrics(state: ParsedState | null): void {
     return;
   }
 
+  const { header } = state.cad.document;
+  const version = "version" in header ? header.version : header.source_version ?? "版不明";
   target.innerHTML = metricMarkup([
-    ["Format / Version", state.cad.format !== "jwc" ? `${state.cad.format.toUpperCase()} ${state.cad.document.header.version}` : `JWC ${state.cad.document.header.source_version ?? "版不明"}`],
+    ["Format / Version", `${state.cad.format.toUpperCase()} ${version}`],
     ["Entities", formatNumber(state.cad.document.entities.length)],
     ["DXF", formatNumber(state.dxf.entities.length)],
     ["Parse", `${state.elapsedMs.toFixed(1)} ms`],
@@ -356,7 +359,7 @@ function renderCounts(state: ParsedState | null): void {
     )
     .join("");
 
-  const validation = state.cad.format !== "jwc" ? state.cad.document.validation : null;
+  const validation = "validation" in state.cad.document ? state.cad.document.validation : null;
   target.innerHTML = `
     ${panelTitle("Entity Counts")}
     <table class="data-table">
@@ -375,6 +378,13 @@ function renderLayers(cad: CadDocument | null): void {
   const target = document.querySelector<HTMLDivElement>("#layers")!;
   if (!cad) {
     target.innerHTML = panelTitle("Layer Groups") + emptyLine();
+    return;
+  }
+  if (cad.format === "jwk") {
+    const scale = cad.document.header.scale_denominator;
+    target.innerHTML = `${panelTitle("Symbol Scale")}
+      <p>保存縮尺 <strong>1:${scale}</strong></p>
+      <p>基準点を原点に、全レイヤを同じ縮尺で紙上 mm に換算します。</p>`;
     return;
   }
   if (cad.format === "jws") {
@@ -415,7 +425,10 @@ function renderPreview(state: ParsedState | null): void {
     return;
   }
 
-  meta.textContent = `${state.fileName} / ${state.cad.format === "jwc" ? (jwcCoordinates === "paper_millimeters" ? "紙上mm" : "実寸mm") : state.explodeInserts ? "exploded" : "inserted"}`;
+  let mode = state.explodeInserts ? "exploded" : "inserted";
+  if (state.cad.format === "jwc") mode = jwcCoordinates === "paper_millimeters" ? "紙上mm" : "実寸mm";
+  if (state.cad.format === "jwk") mode = "紙上mm";
+  meta.textContent = `${state.fileName} / ${mode}`;
   drawDxf(context, rect.width, rect.height, state.dxf);
 }
 
@@ -437,7 +450,13 @@ function renderDetail(state: ParsedState | null): void {
     return;
   }
 
-  const unresolved = state.cad.format !== "jwc" && state.cad.document.validation.has_unresolved;
+  const unresolved = "validation" in state.cad.document && state.cad.document.validation.has_unresolved;
+  const jwk = state.dxf.jwk_conversion_report;
+  const message = jwk
+    ? "色・線種と文字種には既定値を使い、文字幅を推定します。"
+    : state.cad.format === "jwc"
+      ? "フォントは代替表示です。字間の完全再現には対応していません。"
+      : unresolved ? "未解決のBLOCK参照あり" : "BLOCK参照は解決済み";
   target.innerHTML = `
     <div class="summary-grid">
       <div>
@@ -450,7 +469,7 @@ function renderDetail(state: ParsedState | null): void {
       </div>
       <div>
         <span>Blocks</span>
-        <strong>${formatNumber(state.cad.format !== "jwc" ? state.cad.document.block_defs.length : 0)}</strong>
+        <strong>${formatNumber("block_defs" in state.cad.document ? state.cad.document.block_defs.length : 0)}</strong>
       </div>
       <div>
         <span>DXF text</span>
@@ -458,9 +477,15 @@ function renderDetail(state: ParsedState | null): void {
       </div>
     </div>
     <div class="issue-line ${unresolved ? "warn" : ""}">
-      ${state.cad.format === "jwc" ? "フォントは代替表示です。字間の完全再現には対応していません。" : unresolved ? "未解決のBLOCK参照あり" : "BLOCK参照は解決済み"}
+      ${message}
     </div>
     <div class="issue-line">${state.cad.document.diagnostics.map(d => escapeHtml(d.message)).join("<br>")}</div>
+    ${jwk ? `<details><summary>JWK の変換結果</summary><ul>
+      <li>文字の終点を調整した件数　${jwk.text_endpoints_adjusted}</li>
+      <li>原文のまま表示する上付き・下付き文字を含む件数　${jwk.text_markup_count}</li>
+      <li>省略した画像参照　${jwk.omitted_image_references}</li>
+      <li>省略した空の文字列　${jwk.omitted_empty_texts}</li>
+    </ul></details>` : ""}
     ${state.dxf.jwc_conversion_report ? `<details><summary>変換時の既定値・再現上の制約</summary><ul>${state.dxf.jwc_conversion_report.notices.map(n => `<li>${escapeHtml(n.field)}: ${escapeHtml(n.detail)}</li>`).join("")}</ul></details>` : ""}
   `;
 }
@@ -481,7 +506,7 @@ function renderEntityTable(cad: CadDocument): string {
     }
     return `<tr><td class="num">${index + 1}</td><td>${escapeHtml(entity.type)}</td><td class="num">${layer}</td><td class="num">${color}</td><td>${point}</td></tr>`;
   }).join("");
-  return `<table class="entity-table"><thead><tr><th>#</th><th>Type</th><th>Layer</th><th>Color</th><th>${cad.format === "jwc" ? "元座標" : "Point"}</th></tr></thead><tbody>${rows}</tbody></table>`;
+  return `<table class="entity-table"><thead><tr><th>#</th><th>Type</th><th>Layer</th><th>Color</th><th>${cad.format === "jwk" ? "元座標 (実寸mm)" : cad.format === "jwc" ? "元座標" : "Point"}</th></tr></thead><tbody>${rows}</tbody></table>`;
 }
 
 function drawDxf(
@@ -491,11 +516,14 @@ function drawDxf(
   dxf: DxfDocument,
 ): void {
   const isJwc = !!dxf.jwc_conversion_report;
+  const isJwk = !!dxf.jwk_conversion_report;
   const hidden = new Set(isJwc ? dxf.layers.filter(layer => layer.frozen).map(layer => layer.name) : []);
   const widths = new Map<DxfEntity, number>();
   let textIndex = 0;
   for (const entity of dxf.entities) {
-    if (entity.type === "TEXT" && isJwc) widths.set(entity, dxf.text_width_factors?.[textIndex++] ?? 1);
+    if (entity.type !== "TEXT") continue;
+    if (isJwc) widths.set(entity, dxf.text_width_factors?.[textIndex++] ?? 1);
+    if (isJwk) widths.set(entity, entity.width_factor ?? 1);
   }
   const visible = dxf.entities.filter(entity => !hidden.has(entity.layer));
   const bounds = dxfBounds(visible, context, widths);
@@ -512,8 +540,8 @@ function drawDxf(
     (height - padding * 2) / modelHeight,
   );
 
-  const offsetX = isJwc ? (width - modelWidth * scale) / 2 : padding;
-  const offsetY = isJwc ? (height - modelHeight * scale) / 2 : padding;
+  const offsetX = isJwc || isJwk ? (width - modelWidth * scale) / 2 : padding;
+  const offsetY = isJwc || isJwk ? (height - modelHeight * scale) / 2 : padding;
   const toScreen = (x: number, y: number): [number, number] => [
     offsetX + (x - bounds.minX) * scale,
     height - offsetY - (y - bounds.minY) * scale,

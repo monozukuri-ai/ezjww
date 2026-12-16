@@ -93,12 +93,9 @@ fn stroke(
     style(bytes[0], offset, unverified)?;
     color(u16::from(bytes[1]), offset + 1)?;
     spare(reader, offset + 3, 1, "entity.spare", unverified)?;
-    Ok(JwcStrokeAttributes {
-        pen_style: bytes[0],
-        pen_color: bytes[1],
-        layer: JwcLayerAddress::from_packed(bytes[2]),
-        flags_raw: reader.u16(offset + 4, "entity.flags")?,
-    })
+    Ok(JwcStrokeAttributes::from_bytes(
+        bytes.try_into().expect("checked 6-byte stroke"),
+    ))
 }
 
 fn source(reader: &Reader<'_>, spans: &[(usize, usize)]) -> Result<JwcEntitySource, JwcError> {

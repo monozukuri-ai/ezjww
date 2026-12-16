@@ -3,9 +3,10 @@
 `ezjww` reads Jw_cad drawings, creates JWW files and converts drawings to DXF. Its Rust core is
 available through Python and TypeScript/WebAssembly.
 
-> 日本語: Jw_cad の図面（JWW・JWC・JWS）を Python と TypeScript で読み、JWW を書き出し、DXF に変換するライブラリです。説明は[このページの下](#日本語)にあります。
+> 日本語: Jw_cad の図面（JWW・JWC）と登録図形（JWS・JWK）を Python と TypeScript で読み、JWW を書き出し、DXF に変換するライブラリです。説明は[このページの下](#日本語)にあります。
 
-- Read JWW files, [JWS registered symbols](https://github.com/monozukuri-ai/ezjww/blob/main/docs/JWS_FORMAT.md), and a [limited binary JWC profile](https://github.com/monozukuri-ai/ezjww/blob/main/docs/JWC_FORMAT.md).
+- Read JWW and [supported JWC drawings](https://github.com/monozukuri-ai/ezjww/blob/main/docs/JWC_FORMAT.md).
+- Read [JWS](https://github.com/monozukuri-ai/ezjww/blob/main/docs/JWS_FORMAT.md) and [JWK](https://github.com/monozukuri-ai/ezjww/blob/main/docs/JWK_FORMAT.md) registered symbols.
 - Create new version-700 JWW drawings with basic geometry and text (Python/TypeScript/Rust).
 - Read and write the images embedded in version-700 files (`^@BM` placements).
 - Inspect source records, headers, layers, and parsing diagnostics.
@@ -51,8 +52,8 @@ pip install .
 
 ## Python quick start
 
-`readfile` detects JWW, JWC or JWS from the file contents. Replace `drawing.jww`
-with your input path; the same API accepts supported `.jwc` and `.jws` files.
+`readfile` detects JWW, JWC, JWS and JWK from the file contents. Replace
+`drawing.jww` with the path to your drawing or registered symbol.
 
 ```python
 import ezjww
@@ -91,6 +92,22 @@ The JWW-specific `read_document` and `read_header` keep their original meanings.
 Use `read_jwc_document` and `read_jwc_header` for JWC-specific reads.
 See the [API reference](https://github.com/monozukuri-ai/ezjww/blob/main/docs/JWC_API.md) for format detection, coordinate options,
 errors, and conversion metadata.
+
+### Read a JWK symbol
+
+Build this checkout to use the [JWK reader](https://github.com/monozukuri-ai/ezjww/blob/main/docs/JWK_FORMAT.md).
+The source uses model millimeters relative to the registration point. The
+standalone view and DXF use paper millimeters at the saved scale.
+
+```python
+import ezjww
+
+symbol = ezjww.readfile("part.jwk")
+print(symbol.header["scale_denominator"])
+print(symbol.source_document["entity_counts"])
+print(symbol.to_dxf()["jwk_conversion_report"])
+symbol.save_dxf("part.dxf")
+```
 
 ### Create a JWW drawing
 
@@ -236,7 +253,7 @@ insertion point, so they are not bounds of the rendered glyphs.
 ## Command line
 
 The Python package installs the `ezjww` command. Each single-file command below
-accepts JWW and supported JWC input.
+accepts supported JWW, JWC, JWS and JWK files.
 
 ```bash
 ezjww info drawing.jww --json
@@ -245,6 +262,7 @@ ezjww bbox drawing.jwc --jwc-coordinates model_millimeters --json
 ezjww stats drawing.jww --json
 ezjww report drawing.jwc --json
 ezjww to-dxf drawing.jwc -o drawing.dxf --report json
+ezjww to-dxf part.jwk -o part.dxf
 ezjww to-dxf drawing.jww -o drawing.dxf --text-em-scale 1.364
 ezjww to-dxf-dir drawings -o dxf --recursive
 ezjww plot drawing.jwc -o drawing.png
@@ -253,7 +271,7 @@ ezjww plot drawing.jwc -o drawing.png
 Use `ezjww --help` or `ezjww <command> --help` for options. Audit/report commands
 support `--fail-on-issues` for automation. Rendering requires `ezjww[plot]`.
 
-Directory conversion finds `.jww`, `.jwc` and `.jws` case-insensitively and preserves
+Directory conversion finds `.jww`, `.jwc`, `.jws` and `.jwk` case-insensitively and preserves
 subdirectories. If inputs would share an output name (for example, `a.jww` and
 `a.jwc`), it exits with code 2 before writing any converted files.
 
@@ -292,7 +310,7 @@ is unknown and returned as `None` in Python or `null` in TypeScript.
 ## Documentation
 
 - [Documentation index](https://github.com/monozukuri-ai/ezjww/blob/main/docs/README.md)
-- [Python and TypeScript APIs for JWW/JWC](https://github.com/monozukuri-ai/ezjww/blob/main/docs/JWC_API.md)
+- [Python and TypeScript reader APIs](https://github.com/monozukuri-ai/ezjww/blob/main/docs/JWC_API.md)
 - [JWC support, coordinates, and conversion limits](https://github.com/monozukuri-ai/ezjww/blob/main/docs/JWC_FORMAT.md)
 - [Audit codes and error handling](https://github.com/monozukuri-ai/ezjww/blob/main/docs/DIAGNOSTICS.md)
 - [JWW signature](https://github.com/monozukuri-ai/ezjww/blob/main/docs/JWW_SIGNATURE.md)
@@ -306,11 +324,11 @@ Both one-time and monthly contributions are welcome.
 
 ## 日本語
 
-`ezjww` は、Jw_cad の図面（JWW・JWC・JWS）を Python と TypeScript から読み、JWW を書き出し、DXF に変換するライブラリです。中身は Rust で、Jw_cad 本体は要りません。
+`ezjww` は、Jw_cad の図面（JWW・JWC）と登録図形（JWS・JWK）を Python と TypeScript から読み、JWW を書き出し、DXF に変換するライブラリです。中身は Rust で、Jw_cad 本体は要りません。
 
 ブラウザやWeb Workerに組み込む場合は、[Web向けWASMのサンプル](packages/ezjww/examples/browser/README.md)を参照してください。npmパッケージのエントリーポイントは、Node.jsのファイルシステムAPIでWASMを読み込みます。
 
-- 読む: JWW、JWS（図形ファイル）、JWC（DOS 版の形式の一部）
+- JWW・JWC 図面と JWS・JWK 登録図形の読み込み（対応する形式のみ）
 - 書く: JWW（バージョン 7.00）。線、円、円弧、楕円、点、文字、寸法、ソリッド、ブロック、画像
 - 変換する: DXF（AC1015 / AC1024）、PNG・PDF のプレビュー
 - 調べる: ヘッダー、レイヤ、要素の件数、外形、読み取りの診断
@@ -322,11 +340,13 @@ pip install ezjww
 ```python
 import ezjww
 
-drawing = ezjww.readfile("drawing.jww")  # JWW・JWC・JWS は中身から判別する
+drawing = ezjww.readfile("drawing.jww")  # JWW・JWC・JWS・JWK は中身から判別する
 print(drawing.stats())
 print(drawing.bbox())
 drawing.save_dxf("drawing.dxf", target_version="AC1024")
 ```
+
+[JWK の読み込み](https://github.com/monozukuri-ai/ezjww/blob/main/docs/JWK_FORMAT.md)には、このソースからビルドした版を使います。`ezjww.readfile("部品.jwk")` で図形を開けます。`source_document` は登録基準点からの実寸 mm、`modelspace()` と DXF は保存縮尺で換算した紙上 mm です。
 
 コマンドラインでは `ezjww to-dxf drawing.jww -o drawing.dxf`、フォルダごとなら `ezjww to-dxf-dir drawings -o dxf --recursive` で DXF にできます。
 

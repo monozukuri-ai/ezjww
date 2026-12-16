@@ -60,6 +60,7 @@ pub enum CadError {
     Jww(JwwError),
     Jwc(crate::jwc::JwcError),
     Jws(crate::JwsError),
+    Jwk(crate::JwkError),
     UnknownFormat,
 }
 
@@ -70,6 +71,7 @@ impl Display for CadError {
             Self::Jww(error) => Display::fmt(error, f),
             Self::Jwc(error) => Display::fmt(error, f),
             Self::Jws(error) => Display::fmt(error, f),
+            Self::Jwk(error) => Display::fmt(error, f),
             Self::UnknownFormat => f.write_str("unrecognized CAD format"),
         }
     }
@@ -82,6 +84,7 @@ impl Error for CadError {
             Self::Jww(error) => Some(error),
             Self::Jwc(error) => Some(error),
             Self::Jws(error) => Some(error),
+            Self::Jwk(error) => Some(error),
             Self::UnknownFormat => None,
         }
     }
@@ -96,6 +99,12 @@ impl From<JwwError> for CadError {
 impl From<crate::jwc::JwcError> for CadError {
     fn from(error: crate::jwc::JwcError) -> Self {
         Self::Jwc(error)
+    }
+}
+
+impl From<crate::JwkError> for CadError {
+    fn from(error: crate::JwkError) -> Self {
+        Self::Jwk(error)
     }
 }
 

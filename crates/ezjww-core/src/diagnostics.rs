@@ -24,6 +24,10 @@ pub const JWC_ARC_ANGLE_NORMALIZED: &str = "JWC_ARC_ANGLE_NORMALIZED";
 pub const JWC_ELLIPSE_AXES_SWAPPED: &str = "JWC_ELLIPSE_AXES_SWAPPED";
 /// A JWC record stores line style 0, which is not a Jw_cad style number; it is drawn continuous.
 pub const JWC_LINE_STYLE_DEFAULTED: &str = "JWC_LINE_STYLE_DEFAULTED";
+/// A symbol has bytes beyond the declared text pool.
+pub const JWK_TRAILING_DATA: &str = "JWK_TRAILING_DATA";
+/// A JWK pen, style or text preset is outside the supported rendering table.
+pub const JWK_ATTRIBUTE_UNVERIFIED: &str = "JWK_ATTRIBUTE_UNVERIFIED";
 /// A JWS header version and the MFC class schema of its records disagree; the schema's layout was used.
 pub const JWS_SCHEMA_VERSION_USED: &str = "JWS_SCHEMA_VERSION_USED";
 
@@ -63,7 +67,7 @@ pub struct BlockListDiagnosticDetails {
     pub error: String,
 }
 
-/// Details of JWC values that lie outside the verified reference corpus but were retained.
+/// Details of JWC or JWK values that lie outside the verified reference corpus but were retained.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct UnverifiedDiagnosticDetails {
     /// Header or record field name, e.g. `line.flags` or `header.csv0`.
@@ -109,6 +113,7 @@ pub enum DiagnosticDetails {
     Truncation(TruncationDiagnosticDetails),
     BlockList(BlockListDiagnosticDetails),
     Unverified(UnverifiedDiagnosticDetails),
+    TrailingData(crate::jwk::JwkSection),
     ImageList(ImageListDiagnosticDetails),
     Encoding(EncodingDiagnosticDetails),
 }
@@ -294,7 +299,7 @@ impl Diagnostic {
         }
     }
 
-    pub(crate) fn jwc_unverified(
+    pub(crate) fn unverified(
         code: &str,
         severity: &str,
         action: &str,
@@ -310,10 +315,18 @@ impl Diagnostic {
         }
     }
 
-    /// Details when this diagnostic reports retained unverified JWC values.
+    /// Details when this diagnostic reports retained unverified JWC or JWK values.
     pub fn unverified_details(&self) -> Option<&UnverifiedDiagnosticDetails> {
         match &self.details {
             DiagnosticDetails::Unverified(details) => Some(details),
+            _ => None,
+        }
+    }
+
+    /// The skipped byte range following a complete JWK symbol.
+    pub fn trailing_data_details(&self) -> Option<&crate::jwk::JwkSection> {
+        match &self.details {
+            DiagnosticDetails::TrailingData(section) => Some(section),
             _ => None,
         }
     }

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Read Jw_cad DOS registered symbols (`.jwk`) in Rust, Python, TypeScript,
+  the CLI and the browser example. The source reader preserves local model
+  coordinates and CP932 bytes. Standalone views and DXF use paper millimeters.
+  Format-aware callers can now receive `"jwk"` or `CadDocument::Jwk`.
+
 - JWW writing accepts hatch lines with `base.flag = 0x20`. Inline dimension
   values with flag `0x4010` accept anchor 2 and the native dimension setting
   `0x1043` through `text_options["jwwattribs"]` or the raw text base.

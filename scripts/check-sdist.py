@@ -27,6 +27,15 @@ REQUIRED = {
     "Cargo.toml",
     "Cargo.lock",
     "src/lib.rs",
+    "src/jwk_bindings.rs",
+    "crates/ezjww-core/src/dos/mod.rs",
+    "crates/ezjww-core/src/dos/unverified.rs",
+    "crates/ezjww-core/src/jwk/mod.rs",
+    "crates/ezjww-core/tests/jwk.rs",
+    "jwk_samples/native/m50.jwk",
+    "jwk_samples/converted/m50.jws",
+    "jwk_samples/manifest.json",
+    "scripts/jwk/make_inputs.py",
     "src/jws_bindings.rs",
     "crates/ezjww-core/src/jws/mod.rs",
     "jws_samples/native/unicode_v700.jws",
@@ -175,7 +184,7 @@ def main():
     )
     args.report.parent.mkdir(parents=True, exist_ok=True)
     args.report.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
-    print("Source distribution build and installed JWW/JWC/JWS checks passed.")
+    print("Source distribution build and installed JWW/JWC/JWS/JWK checks passed.")
 
 
 if __name__ == "__main__":

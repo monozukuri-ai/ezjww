@@ -22,6 +22,8 @@ JWC_WRITE_SCALE_MISMATCH = "JWC_WRITE_SCALE_MISMATCH"
 JWC_ARC_ANGLE_NORMALIZED = "JWC_ARC_ANGLE_NORMALIZED"
 JWC_ELLIPSE_AXES_SWAPPED = "JWC_ELLIPSE_AXES_SWAPPED"
 JWC_LINE_STYLE_DEFAULTED = "JWC_LINE_STYLE_DEFAULTED"
+JWK_ATTRIBUTE_UNVERIFIED = "JWK_ATTRIBUTE_UNVERIFIED"
+JWK_TRAILING_DATA = "JWK_TRAILING_DATA"
 JWS_SCHEMA_VERSION_USED = "JWS_SCHEMA_VERSION_USED"
 
 
@@ -143,6 +145,18 @@ ISSUE_CODES: dict[str, IssueCode] = {
         "JWC parser",
         "A record stores line style 0, which is not a Jw_cad style number; the "
         "conversion draws it continuous (style 1).",
+    ),
+    JWK_ATTRIBUTE_UNVERIFIED: IssueCode(
+        "warning",
+        "retained",
+        "JWK parser",
+        "A record contains an unverified attribute. The original bytes are retained.",
+    ),
+    JWK_TRAILING_DATA: IssueCode(
+        "warning",
+        "skipped",
+        "JWK parser",
+        "Bytes after the declared symbol body were skipped. The byte range is reported.",
     ),
     JWS_SCHEMA_VERSION_USED: IssueCode(
         "info",

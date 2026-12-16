@@ -14,6 +14,7 @@ pub enum CadDocument {
     Jww(Box<ParsedJwwDocument>),
     Jwc(Box<JwcDocument>),
     Jws(Box<crate::JwsDocument>),
+    Jwk(Box<crate::JwkDocument>),
 }
 
 pub fn parse_cad_document(data: &[u8]) -> Result<CadDocument, CadError> {
@@ -23,12 +24,13 @@ pub fn parse_cad_document(data: &[u8]) -> Result<CadDocument, CadError> {
         )?))),
         Some(CadFormat::Jwc) => Ok(CadDocument::Jwc(Box::new(parse_jwc_document(data)?))),
         Some(CadFormat::Jws) => Ok(CadDocument::Jws(Box::new(crate::parse_jws_document(data)?))),
+        Some(CadFormat::Jwk) => Ok(CadDocument::Jwk(Box::new(crate::parse_jwk_document(data)?))),
         None => Err(CadError::UnknownFormat),
     }
 }
 
 /// Read only the signature for detection, then use the format-specific reader
-/// (including JWC's bounded file-size checks before allocation).
+/// (including the JWC and JWK file-size checks).
 pub fn detect_file_format(path: impl AsRef<Path>) -> Result<Option<CadFormat>, std::io::Error> {
     let mut signature = Vec::with_capacity(13);
     File::open(path)?.take(13).read_to_end(&mut signature)?;
@@ -46,6 +48,9 @@ pub fn read_cad_document_from_file(path: impl AsRef<Path>) -> Result<CadDocument
         )?))),
         Some(CadFormat::Jws) => Ok(CadDocument::Jws(Box::new(
             crate::read_jws_document_from_file(path)?,
+        ))),
+        Some(CadFormat::Jwk) => Ok(CadDocument::Jwk(Box::new(
+            crate::read_jwk_document_from_file(path)?,
         ))),
         None => Err(CadError::UnknownFormat),
     }

@@ -27,9 +27,8 @@ from ezjww._core import (
     image_reference,
     image_reference_content,
     is_jwc_file,
+    is_jwk_file,
     is_jws_file,
-    read_jws_header,
-    read_jws_document,
     is_jww_file,
     read_cad_document,
     read_document,
@@ -38,6 +37,10 @@ from ezjww._core import (
     read_header,
     read_jwc_document,
     read_jwc_header,
+    read_jwk_document,
+    read_jwk_header,
+    read_jws_document,
+    read_jws_header,
     write_dxf,
     write_dxf_with_report,
 )
@@ -80,6 +83,9 @@ __all__ = [
     "detect_file_format",
     "hello_from_bin",
     "is_jwc_file",
+    "is_jwk_file",
+    "read_jwk_document",
+    "read_jwk_header",
     "is_jws_file",
     "read_jws_header",
     "read_jws_document",
@@ -157,7 +163,7 @@ class Drawing:
         jww_document: dict[str, Any] | None = None,
         dxf_document: dict[str, Any] | None = None,
         source_document: dict[str, Any] | None = None,
-        source_format: Literal["jww", "jwc", "jws"] | None = None,
+        source_format: Literal["jww", "jwc", "jws", "jwk"] | None = None,
         jwc_coordinates: JwcCoordinateSpace = "paper_millimeters",
     ) -> None:
         if jwc_coordinates not in {"paper_millimeters", "model_millimeters"}:
@@ -170,8 +176,8 @@ class Drawing:
                     "jww_document conflicts with source_document/source_format"
                 )
             source_document, source_format = jww_document, "jww"
-        if source_format not in {None, "jww", "jwc", "jws"}:
-            raise ValueError("source_format must be jww, jwc, jws or None")
+        if source_format not in {None, "jww", "jwc", "jws", "jwk"}:
+            raise ValueError("source_format must be jww, jwc, jws, jwk or None")
         if (source_document is None) != (source_format is None):
             raise ValueError(
                 "source_document and source_format must be supplied together"
@@ -245,7 +251,8 @@ class Drawing:
     def text_encoding(self) -> str | None:
         """How the ANSI strings of a JWW/JWS source were decoded: ``"cp932"``
         (Jw_cad on Windows) or ``"utf-8"`` (Jw_cad under Wine with a UTF-8
-        locale, detected per file). ``None`` for JWC sources and new drawings."""
+        locale, detected per file). JWK uses ``"cp932"``. JWC sources and
+        new drawings return ``None``."""
         document = self.source_document
         if document is None:
             return None
@@ -257,7 +264,7 @@ class Drawing:
         return self._source_document
 
     @property
-    def source_format(self) -> Literal["jww", "jwc", "jws"] | None:
+    def source_format(self) -> Literal["jww", "jwc", "jws", "jwk"] | None:
         return self._source_format
 
     @property
@@ -414,12 +421,10 @@ class Drawing:
             ),
             "warnings": warnings,
         }
-        if self._source_format == "jwc":
-            result["source_format"] = "jwc"
-            result["jwc_conversion_report"] = dxf["jwc_conversion_report"]
-        elif self._source_format == "jws":
-            result["source_format"] = "jws"
-            result["jws_conversion_report"] = dxf["jws_conversion_report"]
+        if self._source_format in {"jwc", "jws", "jwk"}:
+            key = f"{self._source_format}_conversion_report"
+            result["source_format"] = self._source_format
+            result[key] = dxf[key]
         return result
 
     def bbox(
@@ -468,12 +473,10 @@ class Drawing:
             "bbox": _dxf_bbox(dxf),
             "stats": _dxf_stats(dxf),
         }
-        if self._source_format == "jwc":
-            result["source_format"] = "jwc"
-            result["jwc_conversion_report"] = dxf["jwc_conversion_report"]
-        elif self._source_format == "jws":
-            result["source_format"] = "jws"
-            result["jws_conversion_report"] = dxf["jws_conversion_report"]
+        if self._source_format in {"jwc", "jws", "jwk"}:
+            key = f"{self._source_format}_conversion_report"
+            result["source_format"] = self._source_format
+            result[key] = dxf[key]
         return result
 
     def to_dxf_string(
@@ -1570,7 +1573,7 @@ def _build_parser() -> argparse.ArgumentParser:
     audit_cmd = subparsers.add_parser(
         "audit", help="run conversion-oriented health checks"
     )
-    audit_cmd.add_argument("path", help="input .jww/.jwc/.jws file")
+    audit_cmd.add_argument("path", help="input .jww/.jwc/.jws/.jwk file")
     audit_cmd.add_argument(
         "--json", action="store_true", help="print audit result as JSON"
     )
@@ -1592,7 +1595,7 @@ def _build_parser() -> argparse.ArgumentParser:
     )
 
     bbox_cmd = subparsers.add_parser("bbox", help="calculate drawing extents")
-    bbox_cmd.add_argument("path", help="input .jww/.jwc/.jws file")
+    bbox_cmd.add_argument("path", help="input .jww/.jwc/.jws/.jwk file")
     bbox_cmd.add_argument("--json", action="store_true", help="print extents as JSON")
     bbox_cmd.add_argument(
         "--explode-inserts",
@@ -1609,7 +1612,7 @@ def _build_parser() -> argparse.ArgumentParser:
     stats_cmd = subparsers.add_parser(
         "stats", help="show entity distribution statistics"
     )
-    stats_cmd.add_argument("path", help="input .jww/.jwc/.jws file")
+    stats_cmd.add_argument("path", help="input .jww/.jwc/.jws/.jwk file")
     stats_cmd.add_argument(
         "--json", action="store_true", help="print statistics as JSON"
     )
@@ -1628,7 +1631,7 @@ def _build_parser() -> argparse.ArgumentParser:
     report_cmd = subparsers.add_parser(
         "report", help="emit combined audit+bbox+stats report"
     )
-    report_cmd.add_argument("path", help="input .jww/.jwc/.jws file")
+    report_cmd.add_argument("path", help="input .jww/.jwc/.jws/.jwk file")
     report_cmd.add_argument("--json", action="store_true", help="print report as JSON")
     report_cmd.add_argument(
         "--fail-on-issues",
@@ -1647,12 +1650,12 @@ def _build_parser() -> argparse.ArgumentParser:
         help="maximum block nesting depth for INSERT expansion",
     )
 
-    info = subparsers.add_parser("info", help="show JWW/JWC/JWS summary")
-    info.add_argument("path", help="input .jww/.jwc/.jws file")
+    info = subparsers.add_parser("info", help="show JWW/JWC/JWS/JWK summary")
+    info.add_argument("path", help="input .jww/.jwc/.jws/.jwk file")
     info.add_argument("--json", action="store_true", help="print as JSON")
 
-    to_dxf = subparsers.add_parser("to-dxf", help="convert single JWW/JWC/JWS to DXF")
-    to_dxf.add_argument("path", help="input .jww/.jwc/.jws file")
+    to_dxf = subparsers.add_parser("to-dxf", help="convert single JWW/JWC/JWS/JWK to DXF")
+    to_dxf.add_argument("path", help="input .jww/.jwc/.jws/.jwk file")
     to_dxf.add_argument(
         "-o", "--output", help="output .dxf path (default: input stem + .dxf)"
     )
@@ -1684,9 +1687,11 @@ def _build_parser() -> argparse.ArgumentParser:
     )
 
     to_dxf_dir = subparsers.add_parser(
-        "to-dxf-dir", help="convert all .jww/.jwc/.jws files in a directory"
+        "to-dxf-dir", help="convert all .jww/.jwc/.jws/.jwk files in a directory"
     )
-    to_dxf_dir.add_argument("input_dir", help="directory containing .jww/.jwc/.jws files")
+    to_dxf_dir.add_argument(
+        "input_dir", help="directory containing .jww/.jwc/.jws/.jwk files"
+    )
     to_dxf_dir.add_argument("-o", "--output-dir", help="output directory")
     to_dxf_dir.add_argument(
         "-r", "--recursive", action="store_true", help="scan subdirectories recursively"
@@ -1721,8 +1726,10 @@ def _build_parser() -> argparse.ArgumentParser:
         help="em box the target renderer draws per unit of text height",
     )
 
-    plot = subparsers.add_parser("plot", help="render JWW/JWC/JWS to image with matplotlib")
-    plot.add_argument("path", help="input .jww/.jwc/.jws file")
+    plot = subparsers.add_parser(
+        "plot", help="render JWW/JWC/JWS/JWK to image with matplotlib"
+    )
+    plot.add_argument("path", help="input .jww/.jwc/.jws/.jwk file")
     plot.add_argument(
         "-o",
         "--output",
@@ -1806,7 +1813,7 @@ def _collect_jww_files(input_dir: Path, recursive: bool) -> list[Path]:
     return sorted(
         path
         for path in iterator
-        if path.is_file() and path.suffix.lower() in {".jww", ".jwc", ".jws"}
+        if path.is_file() and path.suffix.lower() in {".jww", ".jwc", ".jws", ".jwk"}
     )
 
 
@@ -2316,6 +2323,10 @@ def _run(argv: list[str] | None = None) -> int:
             else:
                 print(f"source_version: {doc['header']['source_version'] or 'unknown'}")
                 print(f"profile: {doc['profile_id']}")
+            if cad["format"] == "jwk":
+                print(f"scale_denominator: {doc['header']['scale_denominator']:g}")
+                for diagnostic in doc["diagnostics"]:
+                    print(f"{diagnostic['code']}: {diagnostic['message']}")
             print(f"entities: {sum(doc['entity_counts'].values())}")
             print(f"block_defs: {len(doc.get('block_defs', []))}")
             print(
@@ -2438,7 +2449,7 @@ def _run(argv: list[str] | None = None) -> int:
 
     files = _collect_jww_files(input_dir, args.recursive)
     if not files:
-        print(f"no .jww/.jwc/.jws files found in {input_dir}", file=sys.stderr)
+        print(f"no .jww/.jwc/.jws/.jwk files found in {input_dir}", file=sys.stderr)
         return 1
 
     output_dir = Path(args.output_dir) if args.output_dir else input_dir

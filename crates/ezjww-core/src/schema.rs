@@ -66,17 +66,33 @@ pub fn jwc_document_to_dto(document: &crate::JwcDocument) -> JwcDocumentDto<'_> 
 }
 
 #[derive(Debug, Serialize)]
+pub struct JwkDocumentDto<'a> {
+    #[serde(flatten)]
+    pub document: &'a crate::JwkDocument,
+    pub entity_counts: BTreeMap<&'static str, usize>,
+}
+
+pub fn jwk_document_to_dto(document: &crate::JwkDocument) -> JwkDocumentDto<'_> {
+    JwkDocumentDto {
+        document,
+        entity_counts: document.entity_counts(),
+    }
+}
+
+#[derive(Debug, Serialize)]
 #[serde(tag = "format", content = "document", rename_all = "lowercase")]
 pub enum CadDocumentDto<'a> {
     Jww(JwwDocumentDto<'a>),
     Jwc(JwcDocumentDto<'a>),
     Jws(JwsDocumentDto<'a>),
+    Jwk(JwkDocumentDto<'a>),
 }
 
 pub fn cad_document_to_dto(document: &crate::CadDocument) -> CadDocumentDto<'_> {
     match document {
         crate::CadDocument::Jww(parsed) => CadDocumentDto::Jww(parsed_jww_document_to_dto(parsed)),
         crate::CadDocument::Jwc(doc) => CadDocumentDto::Jwc(jwc_document_to_dto(doc)),
+        crate::CadDocument::Jwk(doc) => CadDocumentDto::Jwk(jwk_document_to_dto(doc)),
         crate::CadDocument::Jws(doc) => CadDocumentDto::Jws(jws_document_to_dto(doc)),
     }
 }

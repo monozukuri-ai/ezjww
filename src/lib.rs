@@ -2,6 +2,7 @@
 #![allow(clippy::useless_conversion)]
 
 mod jwc_bindings;
+mod jwk_bindings;
 mod jws_bindings;
 mod jww_bindings;
 
@@ -171,10 +172,14 @@ fn read_dxf_document(
     jwc_coordinates: &str,
 ) -> PyResult<PyObject> {
     let options = convert_options(explode_inserts, max_block_nesting, text_em_scale)?;
-    if jwc_bindings::is_jwc_file(path)? {
+    let format = jwc_bindings::detect_file_format(path)?;
+    if format == Some("jwc") {
         return jwc_bindings::dxf_document(py, path, options, jwc_coordinates);
     }
-    if jws_bindings::is_jws_file(path)? {
+    if format == Some("jwk") {
+        return jwc_bindings::to_python(py, &jwk_bindings::convert(path, options)?);
+    }
+    if format == Some("jws") {
         return jwc_bindings::to_python(py, &jws_bindings::convert(path, options)?);
     }
     let document = read_document_from_file(path).map_err(to_py_err)?;
@@ -193,12 +198,16 @@ fn read_dxf_string(
 ) -> PyResult<String> {
     let target_version = parse_dxf_target_version(target_version)?;
     let options = convert_options(explode_inserts, max_block_nesting, text_em_scale)?;
-    if jwc_bindings::is_jwc_file(path)? {
+    let format = jwc_bindings::detect_file_format(path)?;
+    if format == Some("jwc") {
         return Ok(
             jwc_bindings::convert(path, options, jwc_coordinates)?.to_dxf_string(target_version)
         );
     }
-    if jws_bindings::is_jws_file(path)? {
+    if format == Some("jwk") {
+        return Ok(jwk_bindings::convert(path, options)?.to_dxf_string(target_version));
+    }
+    if format == Some("jws") {
         return Ok(jws_bindings::convert(path, options)?.to_dxf_string(target_version));
     }
     let document = read_document_from_file(path).map_err(to_py_err)?;
@@ -221,12 +230,18 @@ fn write_dxf(
 ) -> PyResult<()> {
     let target_version = parse_dxf_target_version(target_version)?;
     let options = convert_options(explode_inserts, max_block_nesting, text_em_scale)?;
-    if jwc_bindings::is_jwc_file(path)? {
+    let format = jwc_bindings::detect_file_format(path)?;
+    if format == Some("jwc") {
         return jwc_bindings::convert(path, options, jwc_coordinates)?
             .write_to_file(output_path, target_version)
             .map_err(|e| PyIOError::new_err(e.to_string()));
     }
-    if jws_bindings::is_jws_file(path)? {
+    if format == Some("jwk") {
+        return jwk_bindings::convert(path, options)?
+            .write_to_file(output_path, target_version)
+            .map_err(|e| PyIOError::new_err(e.to_string()));
+    }
+    if format == Some("jws") {
         return jws_bindings::convert(path, options)?
             .write_to_file(output_path, target_version)
             .map_err(|e| PyIOError::new_err(e.to_string()));
@@ -252,7 +267,8 @@ fn write_dxf_with_report(
 ) -> PyResult<PyObject> {
     let target_version = parse_dxf_target_version(target_version)?;
     let options = convert_options(explode_inserts, max_block_nesting, text_em_scale)?;
-    if jwc_bindings::is_jwc_file(path)? {
+    let format = jwc_bindings::detect_file_format(path)?;
+    if format == Some("jwc") {
         return jwc_bindings::write_report(
             py,
             path,
@@ -262,7 +278,10 @@ fn write_dxf_with_report(
             target_version,
         );
     }
-    if jws_bindings::is_jws_file(path)? {
+    if format == Some("jwk") {
+        return jwk_bindings::write_report(py, path, output_path, options, target_version);
+    }
+    if format == Some("jws") {
         return jws_bindings::write_report(py, path, output_path, options, target_version);
     }
     let parsed = read_document_from_file_with_diagnostics(path).map_err(to_py_err)?;
@@ -1098,6 +1117,10 @@ fn decode_diagnostic_to_pydict<'py>(
             details.set_item("parsed_blocks", blocks.parsed_blocks)?;
             details.set_item("error", &blocks.error)?;
         }
+        DiagnosticDetails::TrailingData(span) => {
+            details.set_item("byte_offset", span.byte_offset)?;
+            details.set_item("byte_length", span.byte_length)?;
+        }
         DiagnosticDetails::Unverified(unverified) => {
             details.set_item("field", &unverified.field)?;
             details.set_item("byte_offset", unverified.byte_offset)?;
@@ -1112,6 +1135,54 @@ fn decode_diagnostic_to_pydict<'py>(
         }
     }
     out.set_item("details", details)?;
+    Ok(out)
+}
+
+/// DOS drawings and symbols have neither a version field nor block definitions.
+fn flat_write_report<'py>(
+    py: Python<'py>,
+    format: &str,
+    profile: &impl serde::Serialize,
+    counts: &BTreeMap<&'static str, usize>,
+    diagnostics: &[ezjww_core::Diagnostic],
+    converted: &DxfDocument,
+    target: DxfTargetVersion,
+) -> PyResult<Bound<'py, PyDict>> {
+    use jwc_bindings::to_python;
+    let out = PyDict::new_bound(py);
+    out.set_item("source_format", format)?;
+    out.set_item("source_profile", to_python(py, profile)?)?;
+    out.set_item("source_version", py.None())?;
+    out.set_item("target_version", target.acad_version())?;
+    out.set_item("source_entities", counts.values().sum::<usize>())?;
+    out.set_item("source_entity_counts", to_python(py, counts)?)?;
+    out.set_item("all_source_entity_counts", to_python(py, counts)?)?;
+    out.set_item("source_block_definitions", 0)?;
+    out.set_item("source_block_entities", 0)?;
+    out.set_item("converted_entities", converted.entities.len())?;
+    out.set_item("converted_block_entities", 0)?;
+    out.set_item(
+        "converted_entity_counts",
+        dxf_entity_counts_to_pydict(py, converted)?,
+    )?;
+    out.set_item(
+        "unsupported_entity_counts",
+        unsupported_entity_counts_to_pydict(py, &converted.unsupported_entities)?,
+    )?;
+    out.set_item("normalized_block_names", 0)?;
+    out.set_item("diagnostics", to_python(py, &diagnostics)?)?;
+    out.set_item(
+        "validation",
+        to_python(
+            py,
+            &ezjww_core::BlockReferenceValidationDto {
+                total_references: 0,
+                resolved_references: 0,
+                unresolved_def_numbers: vec![],
+                has_unresolved: false,
+            },
+        )?,
+    )?;
     Ok(out)
 }
 
@@ -1133,6 +1204,7 @@ fn block_reference_validation_to_pydict<'py>(
 #[pymodule]
 fn _core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     jwc_bindings::register(m)?;
+    jwk_bindings::register(m)?;
     jww_bindings::register(m)?;
     jws_bindings::register(m)?;
     m.add_function(wrap_pyfunction!(hello_from_bin, m)?)?;

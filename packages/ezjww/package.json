@@ -1,7 +1,7 @@
 {
   "name": "ezjww",
   "version": "0.7.15",
-  "description": "Jw_cad JWW/JWC/JWS reader, JWW writer and DXF converter for TypeScript, powered by Rust WebAssembly.",
+  "description": "Jw_cad JWW/JWC/JWS/JWK reader, JWW writer and DXF converter for TypeScript, powered by Rust WebAssembly.",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -38,6 +38,7 @@
     "jww",
     "jwc",
     "jws",
+    "jwk",
     "jw-cad",
     "jwcad",
     "dxf",

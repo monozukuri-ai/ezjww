@@ -1,13 +1,14 @@
 # ezjww documentation
 
-`ezjww` provides Python and TypeScript APIs for reading JWW/JWS and supported JWC
-drawings, creating new JWW drawings, and converting them to DXF.
+`ezjww` provides Python and TypeScript APIs for reading JWW and supported JWC
+drawings and JWS and JWK symbols, creating JWW drawings, and exporting DXF.
 
 | Guide | Use it to |
 | --- | --- |
 | [Getting started](../README.md) | Install the package, read a drawing, convert files, and render previews |
-| [API reference](JWC_API.md) | Choose JWW/JWC readers and understand source data, DXF results, and errors |
+| [API reference](JWC_API.md) | Choose a reader and understand source data, DXF results, and errors |
 | [JWC support and limits](JWC_FORMAT.md) | Check supported geometry, coordinate systems, and rendering defaults |
+| [JWK registered symbols](JWK_FORMAT.md) | Read DOS-format symbols and convert local model coordinates to paper millimeters |
 | [JWS registered symbols](JWS_FORMAT.md) | Read symbol headers and geometry, with explicit coordinate and image limits |
 | [Diagnostics](DIAGNOSTICS.md) | Handle stable issue codes and decoding warnings |
 | [JWW signature](JWW_SIGNATURE.md) | Detect the JWW binary prefix |

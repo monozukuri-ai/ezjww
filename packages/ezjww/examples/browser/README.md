@@ -1,7 +1,7 @@
 # ezjww browser example
 
-Open a JWW or supported JWC drawing, inspect its source data, preview it, and
-save a converted DXF. You can also create and download a new JWW example.
+Open a JWW or supported JWC drawing, or a JWS or JWK symbol. Inspect its
+source records, preview it and save a DXF. You can also create and download a new JWW example.
 Parsing and writing run locally in WebAssembly.
 
 ## Run the example
@@ -16,7 +16,7 @@ pnpm run example:browser:dev
 ```
 
 Open the URL printed by Vite. Load the bundled JWW sample, or choose or drop your
-own `.jww`, `.jwc` or `.jws` file. For JWC, choose paper or model millimeters and review
+own `.jww`, `.jwc`, `.jws` or `.jwk` file. For JWC, choose paper or model millimeters and review
 the conversion notices before downloading the DXF.
 
 Choose **JWW作成例** to generate a version-700 drawing with a line, circle,
@@ -54,3 +54,8 @@ source records, and diagnostics.
 JWS symbols use stored paper coordinates. Their origin and group scales are
 retained as metadata, and default colors/line types are used. See the
 [JWS guide](../../../../docs/JWS_FORMAT.md) for supported versions and limits.
+
+JWK symbols use a single saved scale. The entity table shows local model
+millimeters. The preview and DXF show paper millimeters, with substitute
+fonts and estimated text widths. The summary reports omitted images and
+text adjustments. See the [JWK guide](../../../../docs/JWK_FORMAT.md).

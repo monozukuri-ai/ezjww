@@ -41,6 +41,7 @@ copyFileSync(join(root, "jww_samples/Test1.jww"), join(workdir, "Test1.jww"));
 copyFileSync(join(root, "jww_samples/writer/empty.jww"), join(workdir, "empty.jww"));
 copyFileSync(join(root, "jww_samples/writer/basic/basic.jww"), join(workdir, "basic.jww"));
 copyFileSync(join(root, "jws_samples/native/unicode_v700.jws"), join(workdir, "symbol.jws"));
+copyFileSync(join(root, "jwk_samples/native/m50.jwk"), join(workdir, "symbol.jwk"));
 const probe = String.raw`
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -58,6 +59,18 @@ assert.deepEqual(ez.readJwsHeader(symbol), ez.readJwsDocument(symbol).header);
 assert.equal(ez.readJwsDocument(symbol).entities[2].content, '日本語𠮷ｶﾅ ABC');
 assert.equal(ez.readDxfDocument(symbol).jws_conversion_report.coordinate_space, 'paper_millimeters');
 assert.ok(ez.readDxfString(symbol).includes('AC1015'));
+const jwk = fs.readFileSync('symbol.jwk');
+assert.equal(ez.detectFileFormat(jwk), 'jwk');
+assert.equal(ez.isJwkFile(jwk), true);
+const original = ez.readJwkDocument(jwk);
+assert.deepEqual(ez.readCadDocument(jwk), {format: 'jwk', document: original});
+assert.deepEqual(ez.readJwkHeader(jwk), original.header);
+assert.equal(original.entities[6].content, '配管A12');
+assert.equal(original.entities[0].end.x, 1500);
+const symbolDxf = ez.readDxfDocument(jwk);
+assert.equal(symbolDxf.jwk_conversion_report.scale_denominator, 50);
+assert.equal(symbolDxf.entities[0].x2, 30);
+assert.ok(ez.readDxfString(jwk).includes('AC1015'));
 const input = fs.readFileSync('q032.jwc');
 assert.equal(ez.detectFileFormat(input), 'jwc');
 const cad = ez.readCadDocument(input);
@@ -166,6 +179,10 @@ const input = new Uint8Array();
 const cad = readCadDocument(input);
 if (cad.format === "jwc") {
   const version: string | null = cad.document.header.source_version;
+} else if (cad.format === "jwk") {
+  const scale: number = cad.document.header.scale_denominator;
+  const version: null = cad.document.header.source_version;
+  const referenceBase: number | null = cad.document.reference_base;
 } else {
   const version: number = cad.document.header.version;
 }
@@ -202,8 +219,8 @@ const report = {
   ...result, version: metadata.version, files, workdir, archive, archive_sha256: sha(archive),
   writer_fixture_sha256: sha(join(workdir, "native-qualified.jww")),
   jwc_dxf_sha256: sha(join(workdir, "q032.dxf")),
-  checked: ["Unicode JWS source/header/DXF APIs", "JWW", "empty version-700 JWW", "new JWW generation and readback", "exact native-qualified mixed geometry bytes", "strict writer validation", "Japanese JWC", "both coordinate spaces", "ellipse", "DXF AC1024", "width factors", "unverified line flags and diagnostics", "structural rejection", "bundled WASM and LICENSE", "compiled consumer of installed declarations"],
+  checked: ["CP932 JWK source/header/scaled DXF APIs", "Unicode JWS source/header/DXF APIs", "JWW", "empty version-700 JWW", "new JWW generation and readback", "exact native-qualified mixed geometry bytes", "strict writer validation", "Japanese JWC", "both coordinate spaces", "ellipse", "DXF AC1024", "width factors", "unverified line flags and diagnostics", "structural rejection", "bundled WASM and LICENSE", "compiled consumer of installed declarations"],
 };
 mkdirSync(dirname(resolve(values.report)), { recursive: true });
 writeFileSync(values.report, JSON.stringify(report, null, 2) + "\n");
-console.log("Installed npm package JWW/JWC/JWS smoke passed.");
+console.log("Installed npm package JWW/JWC/JWS/JWK smoke passed.");

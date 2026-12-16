@@ -2065,7 +2065,7 @@ const HALF_WIDTH_RANGES: [(u32, u32); 5] = [
 ];
 
 /// Cells one character occupies.
-fn char_cell_width(c: char) -> f64 {
+pub(crate) fn char_cell_width(c: char) -> f64 {
     let cp = c as u32;
     if HALF_WIDTH_RANGES
         .iter()

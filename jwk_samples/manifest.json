@@ -1,0 +1,143 @@
+{
+  "created": "2026-12-16",
+  "application": {
+    "name": "Jw_cad",
+    "version": "10.02.1",
+    "environment": "Wine / Xvfb / Windows ACP 932",
+    "exe_sha256": "95e6b11c4ee014e0079f288429ae2c6e5eed41141a963e4b8770d2e8ead87acf"
+  },
+  "cases": [
+    {
+      "name": "b01",
+      "input": "basic.jww",
+      "input_sha256": "1b14e07409622e065d9e7d68e1ef1443d0523a4fe3b4ec5836872474217a30b7",
+      "base_point": [
+        10,
+        20
+      ],
+      "jwk_sha256": "dd180e5890f28a27645dacaa785f8240325cb22354e512bc50df89fa7799eca7",
+      "jws_sha256": "cf374aa87f4bdc9433c41c69d111c44fb8389d7f9796d215e8d64c1b0b1e3752"
+    },
+    {
+      "name": "b02",
+      "input": "basic.jww",
+      "input_sha256": "1b14e07409622e065d9e7d68e1ef1443d0523a4fe3b4ec5836872474217a30b7",
+      "base_point": [
+        40,
+        20
+      ],
+      "jwk_sha256": "6266fcb458f8838ccc42650f5a50d41bae364310fb948f228e8997f3fc4a9b33",
+      "jws_sha256": "234f919501b782f5341357f59ac0cd6e31f88a517948af6cd539d0a7f113fc69"
+    },
+    {
+      "name": "g50",
+      "input": "scales.jww",
+      "input_sha256": "ae32256f36c35338b972e423044704f651217d2a3c2bf513db8cde98ad655ebe",
+      "base_point": [
+        10,
+        20
+      ],
+      "jwk_sha256": "b38a8ba16e4963fe554fa1c60fa0b485bead787b6e1941291bab7a2ca3c0b1f1",
+      "jws_sha256": "d25cd3afd5871baec64b7054f91625dfd0d39e34c9ada492d23ceb1ea8e3aa7a"
+    },
+    {
+      "name": "m01",
+      "input": "mixed.jww",
+      "input_sha256": "79caff4fca254d1808741e59cde6c0256505c7b4bf95d412a64b1efbc676de39",
+      "base_point": [
+        10,
+        20
+      ],
+      "jwk_sha256": "1588bb31be4307c2922f3edb6e3f76b4e297e394f9214e9e3ca4bf3e2dff8bdd",
+      "jws_sha256": "6c23749cb9c7fce77e4992e8ca2a8b318bc8c5eefaba4b2313d9552d71ff2e7d"
+    },
+    {
+      "name": "m50",
+      "input": "mixed50.jww",
+      "input_sha256": "212194b6dad9466118dcc4b4cdcfb3f752e1c10f13ca53b955fb007c4362e4a0",
+      "base_point": [
+        10,
+        20
+      ],
+      "jwk_sha256": "26419e8dc0052d9b48d0b06f36ce7097b2b8c62668bdd999a5137504a6877af5",
+      "jws_sha256": "dbf2910923e2b1121cde5fd0811d15ee669298a92de39dadb80fabc8c53c967b"
+    },
+    {
+      "name": "m025",
+      "input": "mixed025.jww",
+      "input_sha256": "2b51d8cb6108e695e60e92add97f72050d0b7a8ec20bcecda2d333388aa3f630",
+      "base_point": [
+        10,
+        20
+      ],
+      "jwk_sha256": "2c0f3ca1bafae257c44295b4349f4b7677c89bc5c6eb49a99c8b3408b354e64c",
+      "jws_sha256": "922242a3efb5a3fca0a3df8d06e28e15eda71fea231dc1bc15c1bd61c72dcbe0"
+    },
+    {
+      "name": "shp",
+      "input": "shape.jww",
+      "input_sha256": "0c9b57f6187198ccda8b5ab70062e7aab4bca0c5d56f8f7c9794a63b29dd0582",
+      "base_point": [
+        10,
+        20
+      ],
+      "jwk_sha256": "114b4bb2b90c06ac3151d70f660d1d7a5efde15b430e77117592e854e9546161",
+      "jws_sha256": "285e8577de014c36b88daf4263fb46ff3506073d7f934b110b373bd7871bf8d5"
+    },
+    {
+      "name": "free",
+      "input": "textsize.jww",
+      "input_sha256": "adb96ed3bd55f000f8db35f2885a43f3870ba8c8f7d9d3ffdc90e2b85298e733",
+      "base_point": [
+        10,
+        20
+      ],
+      "jwk_sha256": "41044925b5052e8b0efb763598cc19dbe2191b401ca53182ac2f39c1f41db875",
+      "jws_sha256": "f952ee33eef3ced1eae5d8a41f46e9219c65a29ff0f7fab957af479c3f4ce261"
+    },
+    {
+      "name": "geom",
+      "input": "geometry.jww",
+      "input_sha256": "d4d9d889c1ea088fe588fe9d6772deb75ae331999d97a024fb6911d8dbaf836a",
+      "base_point": [
+        10,
+        20
+      ],
+      "jwk_sha256": "87a3b236edb5f398d5a3af0a114e4efcecc37533defad6026fc1c7b09dda6383",
+      "jws_sha256": "fafd24223e306a0b81ef3d7f0b0c13c7c1e4e24bae27de7f54d39e2feab80b4b"
+    },
+    {
+      "name": "blks",
+      "input": "blocks.jww",
+      "input_sha256": "29100385c4ad0a4721c2dfe1d8c22d459809c2a7a977313092a2e7b02c92b4db",
+      "base_point": [
+        10,
+        20
+      ],
+      "jwk_sha256": "ec9225944c3bd29a49f0b549fc4be223d585164186e9f5563d4452c8316f1b10",
+      "jws_sha256": "cb46c65276f23b93df987bb5ee5d27c0476a3384f549b0fbf52a00a1779749e7"
+    },
+    {
+      "name": "font",
+      "input": "mixedfont.jww",
+      "input_sha256": "707e9fed82325672ec3858f04da43ddfd70230a80447e00c75ad720e48757eef",
+      "base_point": [
+        10,
+        20
+      ],
+      "jwk_sha256": "1588bb31be4307c2922f3edb6e3f76b4e297e394f9214e9e3ca4bf3e2dff8bdd",
+      "jws_sha256": "6c23749cb9c7fce77e4992e8ca2a8b318bc8c5eefaba4b2313d9552d71ff2e7d"
+    },
+    {
+      "name": "imag",
+      "input": "image.jww",
+      "input_sha256": "1c0a444110e7843c103f575149b7ddbdea93289d06c50cf212734050e278f4b6",
+      "base_point": [
+        10,
+        20
+      ],
+      "jwk_sha256": "040ab011427906e6cfb09c01e42732b86e800937208f960ba74df095fb5c9e1a",
+      "jws_sha256": "eaf2bb3bc568a5f36e2db6046fb50b991f72e00344ea94728b5babd0f34a804d"
+    }
+  ]
+}

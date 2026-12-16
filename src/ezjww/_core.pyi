@@ -1,6 +1,6 @@
 from typing import Literal, TypedDict
 
-from typing_extensions import TypeAlias, NotRequired
+from typing_extensions import NotRequired, TypeAlias
 
 class LayerHeader(TypedDict):
     state: int
@@ -258,11 +258,11 @@ class DecodeDiagnostic(TypedDict):
         | UnverifiedDiagnosticDetails
         | ImageListDiagnosticDetails
         | EncodingDiagnosticDetails
+        | JwkSection
     )
 
-class DxfWriteReport(TypedDict):
+class _DxfWriteFields(TypedDict):
     target_version: str
-    source_version: int
     source_entities: int
     source_entity_counts: dict[str, int]
     source_block_definitions: int
@@ -276,6 +276,13 @@ class DxfWriteReport(TypedDict):
     normalized_block_names: int
     diagnostics: list[DecodeDiagnostic]
     validation: BlockReferenceValidation
+
+class DxfWriteReport(_DxfWriteFields):
+    source_version: int
+
+class JwwDxfWriteReport(DxfWriteReport):
+    # The historical JWW result omits the format tag.
+    source_format: NotRequired[Literal["jww"]]
 
 class JwwDocument(TypedDict):
     header: JwwHeader
@@ -358,6 +365,7 @@ class _DxfDocumentGeometry(TypedDict):
 
 class DxfDocument(_DxfDocumentGeometry, total=False):
     jwc_conversion_report: JwcConversionReport
+    jwk_conversion_report: JwkConversionReport
     jws_conversion_report: JwsConversionReport
     text_width_factors: list[float]
 
@@ -525,6 +533,66 @@ class JwcConversionReport(TypedDict):
     notices: list[JwcConversionNotice]
     diagnostics: list[DecodeDiagnostic]
 
+JwkSection: TypeAlias = JwcSection
+JwkLayerAddress: TypeAlias = JwcLayerAddress
+JwkEntitySource: TypeAlias = JwcEntitySource
+JwkStrokeAttributes: TypeAlias = JwcStrokeAttributes
+JwkLine: TypeAlias = JwcLine
+JwkPoint: TypeAlias = JwcPoint
+
+class JwkEntityCounts(TypedDict):
+    lines: int
+    arcs: int
+    points: int
+    texts: int
+
+class JwkLayout(TypedDict):
+    lines: JwkSection
+    arcs: JwkSection
+    points: JwkSection
+    text_records: JwkSection
+    string_pool: JwkSection
+    declared_end: int
+
+class JwkHeader(TypedDict):
+    source_version: None
+    counts: JwkEntityCounts
+    preview: list[float]
+    scale_denominator: float
+    layout: JwkLayout
+    raw_bytes: list[int]
+
+class JwkArc(JwcArc):
+    sweep_angle_degrees: float
+
+class JwkText(JwcText):
+    string_reference: int
+    flags_raw: int
+
+JwkEntity: TypeAlias = JwkLine | JwkArc | JwkPoint | JwkText
+
+class JwkDocument(TypedDict):
+    profile_id: Literal["fixed400_basic_v1"]
+    header: JwkHeader
+    entities: list[JwkEntity]
+    entity_counts: dict[str, int]
+    text_encoding: Literal["cp932"]
+    reference_base: int | None
+    trailing_data: JwkSection | None
+    diagnostics: list[DecodeDiagnostic]
+
+class JwkConversionReport(TypedDict):
+    coordinate_space: Literal["paper_millimeters"]
+    scale_denominator: float
+    rendering_policy: str
+    source_entity_indices: list[int]
+    omitted_image_references: int
+    omitted_empty_texts: int
+    text_endpoints_adjusted: int
+    max_text_endpoint_delta_mm: float
+    text_markup_count: int
+    diagnostics: list[DecodeDiagnostic]
+
 class JwsHeader(TypedDict):
     version: int
     origin: JwcCoord
@@ -566,36 +634,36 @@ class JwsCadDocument(TypedDict):
     format: Literal["jws"]
     document: JwsDocument
 
-CadDocument: TypeAlias = JwwCadDocument | JwcCadDocument | JwsCadDocument
+class JwkCadDocument(TypedDict):
+    format: Literal["jwk"]
+    document: JwkDocument
 
-class JwcDxfWriteReport(TypedDict):
-    source_format: Literal["jwc"]
+CadDocument: TypeAlias = (
+    JwwCadDocument | JwcCadDocument | JwsCadDocument | JwkCadDocument
+)
+
+class _DosDxfWriteReport(_DxfWriteFields):
     source_profile: str
     source_version: None
-    target_version: str
-    source_entities: int
-    source_entity_counts: dict[str, int]
-    all_source_entity_counts: dict[str, int]
-    source_block_definitions: int
-    source_block_entities: int
-    converted_entities: int
-    converted_block_entities: int
-    converted_entity_counts: dict[str, int]
-    unsupported_entity_counts: dict[str, int]
-    normalized_layer_names: int
-    normalized_block_names: int
-    diagnostics: list[DecodeDiagnostic]
-    validation: BlockReferenceValidation
+
+class JwcDxfWriteReport(_DosDxfWriteReport):
+    source_format: Literal["jwc"]
     jwc_conversion_report: JwcConversionReport
+
+class JwkDxfWriteReport(_DosDxfWriteReport):
+    source_format: Literal["jwk"]
+    jwk_conversion_report: JwkConversionReport
 
 class JwsDxfWriteReport(DxfWriteReport):
     source_format: Literal["jws"]
     jws_conversion_report: JwsConversionReport
 
+def is_jwk_file(path: str) -> bool: ...
+def read_jwk_header(path: str) -> JwkHeader: ...
+def read_jwk_document(path: str) -> JwkDocument: ...
 def is_jws_file(path: str) -> bool: ...
 def read_jws_header(path: str) -> JwsHeader: ...
 def read_jws_document(path: str) -> JwsDocument: ...
-
 def hello_from_bin() -> str: ...
 def image_reference(content: str) -> ImageReference | None: ...
 def image_reference_content(
@@ -605,7 +673,7 @@ def is_jww_file(path: str) -> bool: ...
 def read_header(path: str) -> JwwHeader: ...
 def read_document(path: str) -> JwwDocument: ...
 def is_jwc_file(path: str) -> bool: ...
-def detect_file_format(path: str) -> Literal["jww", "jwc", "jws"] | None: ...
+def detect_file_format(path: str) -> Literal["jww", "jwc", "jws", "jwk"] | None: ...
 def read_jwc_header(path: str) -> JwcHeader: ...
 def read_jwc_document(path: str) -> JwcDocument: ...
 def read_cad_document(path: str) -> CadDocument: ...
@@ -645,8 +713,7 @@ def write_dxf_with_report(
     text_em_scale: float = 1.0,
     *,
     jwc_coordinates: JwcCoordinateSpace = "paper_millimeters",
-) -> DxfWriteReport | JwcDxfWriteReport | JwsDxfWriteReport: ...
-
+) -> JwwDxfWriteReport | JwcDxfWriteReport | JwsDxfWriteReport | JwkDxfWriteReport: ...
 
 class JwwWriteOptions(TypedDict):
     version: int
