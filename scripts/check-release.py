@@ -83,7 +83,8 @@ def verify_windows_report(wheel: Path, report: dict) -> None:
     with zipfile.ZipFile(wheel) as archive:
         record = f"ezjww-{report['version']}.dist-info/RECORD"
         data = windows["read_payload"](archive, record)[windows["CORE"]]
-    if hashlib.sha256(data).hexdigest() != signature.get("pyd_sha256"):
+    digest = hashlib.sha256(data).hexdigest()
+    if digest != signature.get("pyd_sha256") or digest != report.get("extension_sha256"):
         raise ValueError("Windows extension does not match Authenticode verification")
     windows["certificate_offset"](data)
 

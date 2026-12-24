@@ -24,6 +24,8 @@ jobs:
   verify-python:
     name: Verify Python ${{ matrix.python-version }}
     runs-on: ubuntu-latest
+    outputs:
+      signing-environment: ${{ env.WINDOWS_SIGNING == 'signpath' && 'windows-signing' || '' }}
     strategy:
       fail-fast: false
       matrix:
@@ -84,6 +86,7 @@ jobs:
     name: Build wheels (${{ matrix.os }})
     needs: verify-python
     runs-on: ${{ matrix.os }}
+    environment: ${{ matrix.artifact == 'windows' && needs.verify-python.outputs.signing-environment || '' }}
     permissions:
       contents: read
       actions: read

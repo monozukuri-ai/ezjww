@@ -114,9 +114,11 @@ fails, times out or returns an invalid signature stops both publish jobs.
    `release-signing` policy with manual approval and timestamping. Import
    [windows-core.xml](../.github/signpath/windows-core.xml) as artifact
    configuration `windows-core`.
-3. In the repository's Actions settings set the variable `SIGNPATH_ORGANIZATION_ID`
-   and the secret `SIGNPATH_API_TOKEN`. Use a submitter token with no approval
-   rights. Keep approval in SignPath. No private signing key belongs in GitHub.
+3. Create a [GitHub environment](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments)
+   named `windows-signing`. Restrict access to the `main` branch and `v*` tags.
+   Set its variable `SIGNPATH_ORGANIZATION_ID` and its environment secret
+   `SIGNPATH_API_TOKEN`. Use a submitter token with no approval rights.
+   Keep approval in SignPath. No private signing key belongs in GitHub.
 4. Run **release** from `main` with `sign_windows` enabled. This sends a real
    request without publishing. Check the commit, version and extension before
    approving in SignPath within one hour. Download `distributions-windows`
@@ -130,9 +132,9 @@ Its original filename and Cargo version remain in the version resource. The job
 checks that the signed bytes match the build except for Authenticode fields,
 rebuilds the wheel's `RECORD`, then verifies the embedded signature, publisher
 and timestamp on the packaged `.pyd` before the isolated installation test.
-The bundle and publish jobs check the wheel and module hashes against
-`windows-verification.json`. The temporary CI certificate is never trusted or
-used for release artifacts.
+The bundle and publish jobs match the wheel, packaged module and imported
+extension hashes against `windows-verification.json`. The temporary CI
+certificate is never trusted or used for release artifacts.
 
 ### Check the signed wheel on Windows 11
 

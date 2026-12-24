@@ -414,6 +414,10 @@ def main():
         )
         result = json.loads(local_report.read_text(encoding="utf-8"))
         assert result["version"] == payload["version"], "installed version mismatch"
+        if args.require_windows_signature and (
+            result["extension_sha256"] != payload["authenticode"]["pyd_sha256"]
+        ):
+            raise ValueError("installed extension differs from the signed wheel")
         result.update(
             wheel=str(wheel),
             wheel_sha256=sha(wheel),

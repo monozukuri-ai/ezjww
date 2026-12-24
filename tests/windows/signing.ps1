@@ -23,15 +23,21 @@ try {
     if ($signature.SignerCertificate.Thumbprint -ne $cert.Thumbprint) {
         throw 'The test signature was lost during wheel packaging'
     }
-    try {
-        ./scripts/check-windows-signature.ps1 -Path $pyd -Version $version
-        throw 'The production check accepted a self-signed extension'
-    } catch {
-        if ($_.Exception.Message -notlike 'Expected a valid embedded Authenticode signature:*') { throw }
-        Write-Host 'Production verification rejected the untrusted test certificate.'
+    $log = Join-Path $work 'rejection.log'
+    $report = Join-Path $work 'rejected.json'
+    python scripts/check-wheel.py --wheel-dir $work --require-windows-signature --report $report *> $log
+    if ($LASTEXITCODE -eq 0 -or (Test-Path $report) -or
+        -not (Select-String -Quiet -Path $log -SimpleMatch 'Expected a valid embedded Authenticode signature')) {
+        Get-Content $log
+        throw 'Expected production verification to reject the test certificate before installation'
     }
+    Write-Host 'Production verification rejected the untrusted test certificate.'
     python scripts/check-wheel.py --wheel-dir $work --report "$work/test.json"
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    $loaded = Get-Content "$work/test.json" -Raw | ConvertFrom-Json
+    if ($loaded.extension_sha256 -ne (Get-FileHash $pyd -Algorithm SHA256).Hash) {
+        throw 'The installed extension differs from the packaged extension'
+    }
 } finally {
     Remove-Item -LiteralPath "Cert:\CurrentUser\My\$($cert.Thumbprint)" -DeleteKey
 }

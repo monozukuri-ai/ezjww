@@ -146,6 +146,11 @@ def test_signed_release_requires_matching_windows_evidence(tmp_path):
         "pyd_sha256": hashlib.sha256(dll.read_bytes()).hexdigest(),
     }
     report["payload"] = {"authenticode": signature}
+    report["extension_sha256"] = hashlib.sha256(pe_image()).hexdigest()
+    windows.write_text(json.dumps(report))
+    with pytest.raises(ValueError, match="does not match Authenticode"):
+        verify(tmp_path, VERSION, require_windows_signature=True)
+    report["extension_sha256"] = signature["pyd_sha256"]
     windows.write_text(json.dumps(report))
     assert verify(tmp_path, VERSION, require_windows_signature=True) == sorted(names)
     for key in signature:
