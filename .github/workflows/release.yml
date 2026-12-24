@@ -5,6 +5,11 @@ on:
     tags:
       - "v*"
   workflow_dispatch:
+    inputs:
+      sign_windows:
+        description: "Request a real SignPath signature on main (no publication)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -12,6 +17,8 @@ permissions:
 env:
   PYTHONUTF8: "1"
   MPLBACKEND: Agg
+  # Keep branch rehearsals credential-free. Enable tag signing after enrollment.
+  WINDOWS_SIGNING: ${{ inputs.sign_windows && 'signpath' || github.event_name == 'push' && vars.WINDOWS_SIGNING || 'unsigned' }}
 
 jobs:
   verify-python:
@@ -34,7 +41,15 @@ jobs:
       - name: Check release versions and tag
         env:
           RELEASE_TAG: ${{ github.event_name == 'push' && github.ref_name || '' }}
-        run: python scripts/check-release.py --tag "${RELEASE_TAG}"
+        run: |
+          python scripts/check-release.py --tag "${RELEASE_TAG}" --windows-signing "$WINDOWS_SIGNING"
+          if [[ "$WINDOWS_SIGNING" == signpath && -z "$RELEASE_TAG" && "$GITHUB_REF" != refs/heads/main ]]; then
+            echo "::error::Signed rehearsals are restricted to main"
+            exit 1
+          fi
+          if [[ "$WINDOWS_SIGNING" == unsigned && -n "$RELEASE_TAG" ]]; then
+            echo "::warning::Windows signing is not enabled. This tag will publish an unsigned wheel."
+          fi
       - name: Rust and native fixture checks
         run: |
           cargo fmt --all --check
@@ -107,8 +122,46 @@ jobs:
           command: build
           args: --release --locked --out dist --compatibility pypi
           manylinux: ${{ matrix.manylinux }}
+      - name: Check Windows product and version
+        if: matrix.artifact == 'windows'
+        id: windows
+        shell: pwsh
+        run: |
+          $version = python scripts/windows-wheel.py --wheel-dir dist --extract unsigned/_core.dll
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ./scripts/check-windows-signature.ps1 -Path unsigned/_core.dll -Version $version -Unsigned
+          "version=$version" >> $env:GITHUB_OUTPUT
+      - name: Stage only the Windows extension for SignPath
+        if: matrix.artifact == 'windows' && env.WINDOWS_SIGNING == 'signpath'
+        id: unsigned
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        with:
+          name: unsigned-windows-core-${{ github.run_attempt }}
+          path: unsigned/_core.dll
+          if-no-files-found: error
+          retention-days: 1
+      - name: Request SignPath approval and download signed extension
+        if: matrix.artifact == 'windows' && env.WINDOWS_SIGNING == 'signpath'
+        uses: signpath/github-action-submit-signing-request@f6fab66967157cd0cb21458b70a4dcf0d0c273eb # v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ezjww
+          signing-policy-slug: release-signing
+          artifact-configuration-slug: windows-core
+          github-artifact-id: ${{ steps.unsigned.outputs.artifact-id }}
+          parameters: |
+            version: ${{ toJSON(steps.windows.outputs.version) }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 3600
+          output-artifact-directory: signed
+      - name: Repack signed Windows wheel
+        if: matrix.artifact == 'windows' && env.WINDOWS_SIGNING == 'signpath'
+        run: python scripts/windows-wheel.py --wheel-dir dist --signed signed/_core.dll
       - name: Verify actual wheel outside source tree
-        run: python scripts/check-wheel.py --wheel-dir dist --report "dist/${{ matrix.artifact }}-verification.json"
+        run: >-
+          python scripts/check-wheel.py --wheel-dir dist --report "dist/${{ matrix.artifact }}-verification.json"
+          ${{ matrix.artifact == 'windows' && env.WINDOWS_SIGNING == 'signpath' && '--require-windows-signature' || '' }}
       - name: Upload wheel artifact
         uses: actions/upload-artifact@v5
         with:
@@ -263,7 +316,7 @@ jobs:
           path: dist
           merge-multiple: true
       - name: Verify every qualified artifact
-        run: python scripts/check-release.py --artifacts dist
+        run: python scripts/check-release.py --artifacts dist --windows-signing "$WINDOWS_SIGNING"
 
   publish-python:
     name: Publish Python distributions
@@ -286,7 +339,7 @@ jobs:
       - name: Verify qualified artifact hashes
         env:
           RELEASE_TAG: ${{ github.ref_name }}
-        run: python scripts/check-release.py --tag "${RELEASE_TAG}" --artifacts dist
+        run: python scripts/check-release.py --tag "${RELEASE_TAG}" --artifacts dist --windows-signing "$WINDOWS_SIGNING"
       - uses: astral-sh/setup-uv@v7
       - name: Publish verified Python archives
         run: uv publish --check-url https://pypi.org/simple dist/*.whl dist/*.tar.gz
@@ -321,6 +374,6 @@ jobs:
       - name: Verify qualified artifact hashes
         env:
           RELEASE_TAG: ${{ github.ref_name }}
-        run: python scripts/check-release.py --tag "${RELEASE_TAG}" --artifacts dist
+        run: python scripts/check-release.py --tag "${RELEASE_TAG}" --artifacts dist --windows-signing "$WINDOWS_SIGNING"
       - name: Publish verified npm archive
         run: npm publish ./dist/*.tgz --ignore-scripts --provenance --access public

@@ -24,6 +24,29 @@ def run(*args, **kwargs):
     return subprocess.run(args, check=True, encoding="utf-8", **kwargs)
 
 
+def verify_windows_signature(wheel: Path, version: str, work: Path) -> dict:
+    if os.name != "nt" or wheel.name != f"ezjww-{version}-cp39-abi3-win_amd64.whl":
+        raise ValueError(
+            "Authenticode verification requires the Windows wheel on Windows"
+        )
+    with zipfile.ZipFile(wheel) as archive:
+        native = work / "_core.pyd"
+        native.write_bytes(archive.read("ezjww/_core.pyd"))
+    result = run(
+        "pwsh",
+        "-NoProfile",
+        "-NonInteractive",
+        "-File",
+        str(ROOT / "scripts/check-windows-signature.ps1"),
+        "-Path",
+        str(native),
+        "-Version",
+        version,
+        stdout=subprocess.PIPE,
+    )
+    return json.loads(result.stdout)
+
+
 def inspect_wheel(wheel, expected_version=None):
     with zipfile.ZipFile(wheel) as archive:
         names = archive.namelist()
@@ -317,6 +340,7 @@ def main():
     wheels.add_argument("--wheel-dir", type=Path)
     parser.add_argument("--report", type=Path, required=True)
     parser.add_argument("--expected-version")
+    parser.add_argument("--require-windows-signature", action="store_true")
     parser.add_argument("--probe", type=Path, help=argparse.SUPPRESS)
     args = parser.parse_args()
     if args.probe:
@@ -336,6 +360,10 @@ def main():
         assert ROOT not in work.parents, (
             "wheel verification must run outside the source tree"
         )
+        if args.require_windows_signature:
+            payload["authenticode"] = verify_windows_signature(
+                wheel, payload["version"], work
+            )
         venv = work / "venv"
         run(sys.executable, "-m", "venv", str(venv))
         python = venv / ("Scripts/python.exe" if os.name == "nt" else "bin/python")

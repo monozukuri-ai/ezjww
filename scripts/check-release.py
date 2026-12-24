@@ -8,7 +8,9 @@ import argparse
 import hashlib
 import json
 import re
+import runpy
 import tomllib
+import zipfile
 from collections import Counter
 from pathlib import Path, PureWindowsPath
 
@@ -68,7 +70,25 @@ def check_versions(root=ROOT, tag=None):
     return version
 
 
-def verify_artifacts(directory, version):
+def verify_windows_report(wheel: Path, report: dict) -> None:
+    signature = report.get("payload", {}).get("authenticode", {})
+    if (
+        signature.get("status") != "Valid"
+        or signature.get("publisher") != "SignPath Foundation"
+        or not signature.get("signer_thumbprint")
+        or not signature.get("timestamp_thumbprint")
+    ):
+        raise ValueError("missing or invalid Windows Authenticode verification")
+    windows = runpy.run_path(str(ROOT / "scripts/windows-wheel.py"))
+    with zipfile.ZipFile(wheel) as archive:
+        record = f"ezjww-{report['version']}.dist-info/RECORD"
+        data = windows["read_payload"](archive, record)[windows["CORE"]]
+    if hashlib.sha256(data).hexdigest() != signature.get("pyd_sha256"):
+        raise ValueError("Windows extension does not match Authenticode verification")
+    windows["certificate_offset"](data)
+
+
+def verify_artifacts(directory, version, *, require_windows_signature=False):
     paths = {
         p.name: p
         for p in directory.iterdir()
@@ -80,6 +100,11 @@ def verify_artifacts(directory, version):
     )
     if kinds != {"wheel": 4, "sdist": 1, "npm": 1}:
         raise ValueError("expected four platform wheels, one sdist and one npm archive")
+    windows = f"ezjww-{version}-cp39-abi3-win_amd64.whl"
+    if require_windows_signature and [
+        n for n in paths if "-win" in n and n.endswith(".whl")
+    ] != [windows]:
+        raise ValueError("expected exactly one Windows x64 wheel")
     verified = set()
     for report_path in directory.glob("*-verification.json"):
         report = json.loads(report_path.read_text(encoding="utf-8"))
@@ -95,6 +120,8 @@ def verify_artifacts(directory, version):
             != report[key + "_sha256"]
         ):
             raise ValueError("qualified artifact changed: " + name)
+        if require_windows_signature and name == windows:
+            verify_windows_report(paths[name], report)
         verified.add(name)
     if verified != set(paths):
         raise ValueError("missing artifact qualification report")
@@ -105,12 +132,21 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--tag")
     parser.add_argument("--artifacts", type=Path)
+    parser.add_argument(
+        "--windows-signing", choices=["unsigned", "signpath"], default="unsigned"
+    )
     args = parser.parse_args()
     version = check_versions(tag=args.tag)
     if args.artifacts:
         print(
             "Verified artifacts: "
-            + ", ".join(verify_artifacts(args.artifacts, version))
+            + ", ".join(
+                verify_artifacts(
+                    args.artifacts,
+                    version,
+                    require_windows_signature=args.windows_signing == "signpath",
+                )
+            )
         )
     print("Release metadata verified: " + version)
 

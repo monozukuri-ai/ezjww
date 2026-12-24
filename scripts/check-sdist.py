@@ -26,6 +26,7 @@ REQUIRED = {
     "pyproject.toml",
     "Cargo.toml",
     "Cargo.lock",
+    "build.rs",
     "src/lib.rs",
     "src/jwk_bindings.rs",
     "crates/ezjww-core/src/dos/mod.rs",
