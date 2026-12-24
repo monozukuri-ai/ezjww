@@ -31,7 +31,7 @@ dependencies = [
 
 [[package]]
 name = "ezjww"
-version = "0.8.1"
+version = "0.8.2"
 dependencies = [
  "ezjww-core",
  "pyo3",
@@ -42,7 +42,7 @@ dependencies = [
 
 [[package]]
 name = "ezjww-core"
-version = "0.8.1"
+version = "0.8.2"
 dependencies = [
  "encoding_rs",
  "serde",
@@ -51,7 +51,7 @@ dependencies = [
 
 [[package]]
 name = "ezjww-wasm"
-version = "0.8.1"
+version = "0.8.2"
 dependencies = [
  "ezjww-core",
  "js-sys",
