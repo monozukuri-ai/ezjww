@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Windows wheels now include product and version information in `_core.pyd`.
+  The release workflow supports optional SignPath signing and verifies the
+  packaged extension before import. See the [code signing policy](docs/WINDOWS_SIGNING.md).
+
 - JWK reading accepts a header whose nine fields are followed directly by the
   space padding of the line, without a NUL. Symbols written by other programs
   than Jw_cad use this form, and the reader rejected them with `missing CSV

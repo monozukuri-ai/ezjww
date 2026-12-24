@@ -84,6 +84,9 @@ jobs:
     name: Build wheels (${{ matrix.os }})
     needs: verify-python
     runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+      actions: read
     strategy:
       fail-fast: false
       matrix:

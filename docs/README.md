@@ -11,6 +11,7 @@ drawings and JWS and JWK symbols, creating JWW drawings, and exporting DXF.
 | [JWK registered symbols](JWK_FORMAT.md) | Read DOS-format symbols and convert local model coordinates to paper millimeters |
 | [JWS registered symbols](JWS_FORMAT.md) | Read symbol headers and geometry, with explicit coordinate and image limits |
 | [Diagnostics](DIAGNOSTICS.md) | Handle stable issue codes and decoding warnings |
+| [Windows installation and code signing policy](WINDOWS_SIGNING.md) | Identify a blocked native extension and check its publisher |
 | [JWW signature](JWW_SIGNATURE.md) | Detect the JWW binary prefix |
 | [JWW writing (Python/TypeScript/Rust)](JWW_WRITE.md) | Generate version-700 drawings with basic geometry, text and layer settings |
 | [JWW native compatibility](JWW_COMPATIBILITY.md) | Check the recorded native matrix, memo/text changes, display evidence and Windows verification limits |

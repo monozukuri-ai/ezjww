@@ -26,6 +26,8 @@ Python 3.9 or later:
 pip install ezjww
 ```
 
+If Windows 11 blocks `import ezjww`, see the [Windows checks and code signing policy](https://github.com/monozukuri-ai/ezjww/blob/main/docs/WINDOWS_SIGNING.md).
+
 For previews, install the optional Matplotlib dependency:
 
 ```bash
@@ -336,6 +338,8 @@ Both one-time and monthly contributions are welcome.
 ```bash
 pip install ezjww
 ```
+
+Windows 11 で `import ezjww` がアプリケーション制御ポリシーによりブロックされた場合は、[署名とブロック履歴の確認手順](https://github.com/monozukuri-ai/ezjww/blob/main/docs/WINDOWS_SIGNING.md#日本語)を参照してください。
 
 ```python
 import ezjww
